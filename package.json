@@ -1,0 +1,33 @@
+{
+  "name": "charcha",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test an app flow on a simulated Indian audience before real people see it.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/Arunachalamkalimuthu/charcha.git" },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "charcha": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build:personas": "tsx scripts/build-personas.ts",
+    "build:example": "tsx scripts/build-example.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.9.0",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

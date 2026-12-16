@@ -1,0 +1,18 @@
+{
+  "title": "Demo Wallet sign-up",
+  "industry": "digital payments",
+  "goal": "Sign up and send a first payment to a friend",
+  "screens": [
+    { "image": "1.png" },
+    { "image": "2.png" },
+    { "image": "3.png", "note": "identity check" },
+    { "image": "4.png" },
+    { "image": "5.png" }
+  ],
+  "audience": {
+    "maxAge": 45,
+    "education": ["Matric/Secondary", "Higher Secondary/Intermediate Pre-University/Senior Secondary", "Graduate & above"]
+  },
+  "panel": 20,
+  "seed": 1
+}
