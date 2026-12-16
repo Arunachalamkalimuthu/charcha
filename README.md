@@ -4,6 +4,8 @@ Test an app flow on simulated people, from any country and in any industry, befo
 
 Give Charcha 4 to 8 screenshots and a goal. An AI model creates a panel of people, each with their own personality and history with your industry. They go through the flow one screen at a time, debate where they disagree, and you get a report on what to fix and what to ask real users.
 
+**[Website](https://arunachalamkalimuthu.github.io/charcha/)**, with a recorded study, use cases and a blog.
+
 > **This is not a survey.** Every reaction is imagined by an AI model. Use it to find things worth checking, not to predict what real people will do.
 
 **Status: early and unproven.** We have not yet shown that it beats asking an AI model once. The [check](#does-it-work) below is how we will find out.

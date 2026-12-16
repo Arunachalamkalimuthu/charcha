@@ -1,0 +1,74 @@
+[
+ {
+  "n": 1,
+  "who": "21, male, road roller driver, rural Maharashtra",
+  "end": 3,
+  "says": "I only want to send ₹500 back to my friend. Now it suddenly wants two ID cards and my income, which feels like too much for that. I'm not sure I even have a PAN card. I've never needed one, and if I do have one, it's at home. I don't know how to answer \"monthly income\" either, because I get paid in cash by the day or week and it changes. This is exactly the kind of document-heavy app that makes me uneasy. None of my friends told me about this app, so I'll close it. I'll ask my friend which app he uses or just pay him in cash."
+ },
+ {
+  "n": 2,
+  "who": "23, female, not in paid work, urban Maharashtra",
+  "end": 6,
+  "says": "This is the step I came for. I know my friend's number, and the amount is just my share. \"A fee may apply\" bothers me because it doesn't say how much. My share is small, though, so I'll go on. I'm hoping the next screen shows the fee before the money goes. I'm guessing about that, because I can't see that screen yet. If it asks for a PIN, I'll check it's the normal bank UPI PIN screen, the one I've seen on my husband's phone."
+ },
+ {
+  "n": 3,
+  "who": "20, female, not in paid work, rural Punjab",
+  "end": 3,
+  "says": "I only want to send ₹200 to my friend, and now it wants my Aadhaar, my PAN and my income. I don't think I even have a PAN card, or if I do, it's not with me. The village stories were about people misusing Aadhaar and OTP. Giving my Aadhaar photo to an app I don't know scares me more than the OTP did. I have no income because I am a homemaker, so I don't know what to write in that box. Will they say no if I put zero? Even if bhabhi says it's okay, I would rather give my friend cash or ask bhabhi to send it from her app. I'm stopping here."
+ },
+ {
+  "n": 4,
+  "who": "25, female, not in paid work, urban Karnataka",
+  "end": 3,
+  "says": "I'm in the middle of splitting a lunch bill and wanted this done in a couple of minutes. Now I have to dig out my PAN card, take three photos and fill in an income field. That's too slow for right now. I don't even know where my PAN card is. My usual UPI app never asked me for all this just to send money to a friend. I'll pay her with my usual app. Maybe I'll come back for the cashback later, maybe not."
+ },
+ {
+  "n": 5,
+  "who": "25, male, education specialist, rural Himachal Pradesh",
+  "end": 6,
+  "says": "This is the step I came for. It isn't asking for contacts or location, which was my main fear. I'll type my friend's number and send the ₹1,000 for the tickets. \"A fee may apply\" bothers me, though. My other UPI apps never charged me to send money to a person. I'll only tap Pay now if the next step shows the exact fee before I confirm. If it doesn't, or if the fee is real money, I'd stop and use my old app."
+ },
+ {
+  "n": 6,
+  "who": "25, female, masseur, rural Assam",
+  "end": 3,
+  "says": "This is exactly what I said I would stop at. It asks for Aadhaar photos, and the fake \"KYC update\" messages I got asked for the same thing. Nothing here tells me why they need it or who will see it. I only want to send ₹300 to my friend. I don't see why that needs my PAN card, my Aadhaar and my income. I'm also not sure I have a PAN card, or where it is. Monthly income is hard for me because my earnings change every month, and I don't like telling a stranger. I am alone right now, so I will close this and ask my husband first. For today I could ask him to send the ₹300 from his UPI."
+ },
+ {
+  "n": 7,
+  "who": "40, male, construction labourer, rural Himachal Pradesh",
+  "end": 3,
+  "says": "Up to now it was just my number and a code, and that was easy. Now it wants photos of my PAN and Aadhaar, and it asks what I earn. My son isn't here to help me take the photos and upload them, and I'm not sure I'd get it right. It also doesn't say why it needs my income just to send ₹1,500. That feels like a loan app, not a payment app. I already lost ₹2,000 on an app once, so I don't want to hand over my ID cards to one I don't know. My friend needs the money today. It's quicker and safer to give him cash or go to the bank."
+ },
+ {
+  "n": 8,
+  "who": "38, male, head teacher, rural Madhya Pradesh",
+  "end": 3,
+  "says": "I know what KYC is. I deal with documents on government portals all the time. But my current UPI app let me send money just by linking my bank account. This app wants my Aadhaar, my PAN and my income before I can send ₹500, and it gives no reason. I still haven't seen anything saying it works with banks or NPCI, and the terms were never shown. I won't give Aadhaar and PAN photos to an app that hasn't shown me who regulates it. I certainly can't tell my staff to do it. I'll stop and ask my colleague, or check the app's details first. If it shows proper RBI or NPCI details and explains why it needs these, I may come back."
+ },
+ {
+  "n": 9,
+  "who": "45, male, primary school teacher, rural Gujarat",
+  "end": 3,
+  "says": "I only want to send ₹2,000 to an old friend. My bank already knows me, and net banking never asked me for this. Here I must hand over PAN and Aadhaar photos plus my salary to an app called \"Demo Wallet\". I do not know this company, and the screen does not explain why it needs these things or how it will keep them safe. My income has nothing to do with sending a small amount to a friend. That feels like more than is needed, and I do not share more than is needed. I will not upload my documents today. I will ask my friend for his bank details and send the money by NEFT, like I always do. Later I may ask someone I trust whether this app is genuine."
+ },
+ {
+  "n": 10,
+  "who": "31, male, cycle rickshaw driver, rural Maharashtra",
+  "end": 3,
+  "says": "I only have a few minutes before my passenger comes. I just want to send ₹400 for a recharge. Taking three photos, finding my cards and working out a monthly income number on daily earnings will take too long. My other UPI apps never made me do this just to send a small amount. I'd close this and use my usual app or pay my friend in cash. Maybe I'd try again later when I'm free, but not now."
+ },
+ {
+  "n": 11,
+  "who": "36, female, not in paid work, urban West Bengal",
+  "end": 3,
+  "says": "I only want to send ₹500 back to my friend. Now it wants my PAN, my Aadhaar and my income all at once, and it doesn't say why. When an app asks for this much up front, I get suspicious. I'm a homemaker, so I don't have a monthly income. What do I write there, zero? Will they turn me down for that? I'm not even sure I have a PAN card, or where it is. My husband keeps those papers. I'd have to ask him, and the whole point was to do this myself. I can't see my bank's name anywhere, so I don't know who gets these photos. I'll stop here and give my friend the ₹500 in cash."
+ },
+ {
+  "n": 12,
+  "who": "20, male, not in paid work, urban Haryana",
+  "end": 3,
+  "says": "I just want to send ₹200 to a friend, and now it wants my whole KYC. I'm outside and don't have my cards with me. I'm not even sure I have a PAN card, since I don't earn. Uploading three photos on weak data would take ages, and my phone has hardly any storage. I also have no income, so I don't know what to type in that box. Maybe 0? Would it reject me? This is already more than the bank-linking step that made me give up last time. I'll just ask my cousin to pay from his UPI app, or give my friend cash."
+ }
+]

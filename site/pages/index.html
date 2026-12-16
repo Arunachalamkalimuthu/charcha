@@ -1,0 +1,77 @@
+<!--{"title":"Charcha: see where people get off, before you launch","description":"Test an app flow on simulated people from any country before real people see it. Free, open source and runs on your own computer."}-->
+<section class="hero"><div class="wrap">
+  <div class="lead">
+    <h1>See where people get off, before you launch</h1>
+    <div class="pitch"><p>Show your app screens to simulated people. They go through one screen at a time, decide whether to carry on, and tell you why.</p>
+    <div class="actions"><a class="button main" href="#start">Install it free</a><a class="button" href="https://github.com/Arunachalamkalimuthu/charcha">View on GitHub</a></div></div>
+  </div></div>
+  <img class="train" src="{{root}}assets/train.webp" alt="Six people walk away along a platform while one more steps off a blue train. Two passengers stay on board." width="2400" height="900">
+</section>
+
+<section class="study"><div class="wrap">
+  <div class="platform">
+    <div class="platform-head"><div><h2>10 of 12 got off at the ID check</h2><p>This is a recorded study. 12 simulated people in India tried to sign up and send a first payment in an example app we made up. Select a person to read what they said.</p></div><button class="replay" type="button">Replay</button></div>
+    {{line}}
+    <div class="said" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap pair">
+  <div class="stack"><h2>Say it in one sentence</h2>
+    <p>Type what you want to find out. The AI fills in the industry, country, goal and ages, and suggests what matters about people in that industry.</p>
+    <p>For money sent home from the UAE, it asked whether people use an exchange house and have their Emirates ID with them. For pet insurance in Brazil, it asked whether they would pay by Pix.</p>
+    <p>You can change every answer before anything runs.</p></div>
+  <div class="stack"><img class="shot" src="{{root}}assets/ask.webp" alt="The box where you say what you want to find out, filled in with a question about workers in the UAE sending money home" width="1400" height="502"><img class="shot" src="{{root}}assets/questions.webp" alt="Questions the AI suggested for money transfers, each with answers you can untick or add to" width="1400" height="{{questionsHeight}}" loading="lazy"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="stack"><h2>Get a list of things to fix</h2><p>These came from the recorded study above. In the report, each one opens the comments behind it. A finding that points to a comment nobody made is thrown out.</p></div>
+  <ol class="found">
+    <li><span>ID check<br>11 comments</span><strong>People must upload two ID cards before they can send even a small first payment.</strong><p>Let them link a bank and send a small amount first. Ask for ID when a limit requires it.</p></li>
+    <li><span>ID check<br>11 comments</span><strong>The required monthly income box blocks homemakers and people paid by the day.</strong><p>Remove it, or make it optional with choices such as "no income of my own" and "changes month to month".</p></li>
+    <li><span>First payment<br>4 comments</span><strong>"A fee may apply" gives no amount.</strong><p>Show the exact fee next to the amount, and a summary before paying.</p></li>
+  </ol>
+</div></section>
+
+<section class="tint"><div class="wrap">
+  <h2>How a study runs</h2>
+  <ol class="steps">
+    <li><h3>Pick people</h3><p>Age, place, education and job are sampled from data that follows a country's statistics.</p></li>
+    <li><h3>Give them a life</h3><p>The AI invents habits, worries and a past with your industry. It has not seen your screens yet.</p></li>
+    <li><h3>Walk the screens</h3><p>Each person sees one screen at a time, never a later one, and can stop at any point.</p></li>
+    <li><h3>Debate and report</h3><p>Where people disagree, they argue it out and vote again. Code does the counting, not the AI.</p></li>
+  </ol>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap stack">
+  <h2>People from 12 countries, and anywhere else</h2>
+  <p class="places">Belgium, Brazil, El Salvador, France, Germany, India, Japan, Singapore, South Korea, the United Kingdom, the United States and Vietnam</p>
+  <p>These have population data built in. For any other country, the AI invents the people completely, and the report says so, because the mix will not match the real country.</p>
+</div></section>
+
+<section class="band"><div class="wrap pair flip">
+  <img class="shot" src="{{root}}assets/report.webp" alt="A finished study in Charcha, showing that all six simulated people stopped at the ID check" width="1600" height="1031" loading="lazy">
+  <div class="stack"><h2>It runs on your computer</h2>
+    <p>There is no Charcha account and no Charcha server. Your screens go only to the AI you choose, and the results stay in a folder on your machine.</p>
+    <p>Use a Claude Code or Codex login you already have, or a Claude or OpenAI API key. Charcha shows a rough cost first and stops at the limit you set.</p></div>
+</div></section>
+
+<section class="band"><div class="wrap pair" style="align-items:start">
+  <div class="stack"><h2>What it cannot tell you</h2><p>Charcha is early, and we have not yet shown that it beats asking an AI once. Use it to find things worth checking with real people.</p><p><a href="{{root}}blog/when-not-to-use-it.html">When not to use simulated people</a></p></div>
+  <ul class="limits">
+    <li><strong>How many real people will leave.</strong> In our trials too many simulated people stopped, and they sounded too alike.</li>
+    <li><strong>What a market thinks.</strong> A hundred people from one AI model are not a hundred independent opinions.</li>
+    <li><strong>How it feels to use.</strong> Screenshots do not show slow loading, fiddly buttons or a bus arriving.</li>
+    <li><strong>Who deserves credit, care, work or benefits.</strong> Never use it for decisions about real people.</li>
+  </ul>
+</div></section>
+
+<section class="tint" id="start" style="margin-bottom:0"><div class="wrap pair" style="align-items:start">
+  <div class="stack"><h2>Try it in a few minutes</h2><p>You need Node 22 or later. Open <code>localhost:4317</code>, choose <strong>Demo answers</strong> and look around for free. The demo answers are canned; pick a real AI when you are ready.</p></div>
+<pre><code>git clone https://github.com/Arunachalamkalimuthu/charcha.git
+cd charcha
+npm install
+npm run ui</code></pre>
+</div></section>
+
+<section class="band" style="padding-top:clamp(3.5rem,8vw,6.5rem)"><div class="wrap stack"><h2>From the blog</h2>{{posts}}</div></section>

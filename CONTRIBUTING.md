@@ -17,3 +17,7 @@ Tests use canned answers and need no API key.
 - Do not change the pass mark of the check after seeing results.
 
 **Adding a test flow:** only share screenshots and numbers you have the right to publish, with personal data removed.
+
+## The website
+
+The pages are in `site/`. `npm run build:site` turns them into plain files in `site-dist/`. `npm run deploy:site` builds them and replaces the `gh-pages` branch, which GitHub Pages serves. To add a blog post, copy one in `site/pages/blog/` and change the title, description and date on its first line.
