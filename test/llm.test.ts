@@ -13,15 +13,29 @@ const status = (code: number) => Anthropic.APIError.generate(code, { error: { me
 
 it("prices cached and uncached tokens", () => {
   expect(cost("claude-opus-5-5", { input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 1e6 })).toBeCloseTo(29.2);
+  expect(cost("claude-opus-5-5", { input: 0, output: 0, cacheWriteHour: 1e6 })).toBeCloseTo(8);
   expect(cost("claude-haiku-5-5", { input: 200_000, output: 0 })).toBeCloseTo(0.1);
 });
-it("holds back money for calls in progress", () => {
+it("makes a call wait while others hold the money, and fails only when it is spent", async () => {
   const b = new Budget(1);
-  b.reserve(0.6);
-  expect(() => b.reserve(0.6)).toThrow(BudgetExceeded);
+  await b.reserve(0.6);
+  let started = false;
+  const second = b.reserve(0.6).then(() => { started = true; });
+  await new Promise((r) => setTimeout(r, 10));
+  expect(started).toBe(false);
   b.settle(0.6, 0.1);
-  b.reserve(0.6);
-  expect(b.spent).toBeCloseTo(0.1);
+  await second;
+  const third = b.reserve(0.6);
+  b.settle(0.6, 0.6);
+  await expect(third).rejects.toThrow(BudgetExceeded);
+  expect(b.spent).toBeCloseTo(0.7);
+});
+it("finishes cheap calls made at once under a low limit", async () => {
+  const { calls, transport } = recorder(() => message({ a: 1 }, { usage: usage(10, 1) }));
+  const llm = llmWith(transport, { budget: 0.08 });
+  const results = await Promise.all(Array.from({ length: 12 }, (_, i) => llm.call(req(`call ${i}`))));
+  expect(results.every((r) => r.ok)).toBe(true);
+  expect(calls).toHaveLength(12);
 });
 it("does not send a call it cannot afford", async () => {
   const { calls, transport } = recorder(() => ({ a: 1 }));

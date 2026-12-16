@@ -22,7 +22,7 @@ It finds problems worth checking. It does not measure what India thinks.
 - Clicking through live apps; Figma import.
 - Hosted service, accounts, teams, payments.
 - Audiences outside India; interface languages other than English.
-- AI providers other than Claude. Calls sit behind one module so others can be added. **[call]**
+- AI providers other than Claude and OpenAI. Both were added on 2026-12-16 at the user's request: Claude Code login, Claude API key, Codex login and OpenAI API key.
 
 ## Anti-goals
 
@@ -79,6 +79,14 @@ Source: NVIDIA Nemotron-Personas-India, CC BY 4.0, `en_IN` split (1 million synt
 - **Gaps:** there is no income or spending field, and nothing on smartphone use. Version 1 has no figures for these, and the audience screen says so. A spawned personality includes an attitude to money, which is invented, not data. An unfiltered panel mirrors adults in the dataset, so it is mostly rural and includes many people who cannot read. Most app flows need a narrower audience. Adding spending power from government household-spending data is the first planned follow-up.
 - The panel is adults only (18+). **[call]**
 
+## Any country, any industry (added 2026-12-16)
+
+The user asked for more than India, for the researcher to say what they want and have it done, and for a form that changes with the industry.
+
+- **Countries.** Twelve have sampled population data. For any other, the AI invents the basic facts too, and the page and report say so.
+- **Say what you want.** One AI call turns a sentence into a filled-in form. Nothing runs until the researcher has checked it and pressed start.
+- **Industry questions.** The AI suggests questions with answers; the researcher edits them. Code spreads people evenly over the ticked answers. They are for comparing reasons, not for estimating shares.
+
 ## Claude usage
 
 - Default model `claude-opus-5-5` at low effort, with Sonnet 5.5 and Haiku 5.5 selectable. Structured outputs for every step.
@@ -90,7 +98,7 @@ Source: NVIDIA Nemotron-Personas-India, CC BY 4.0, `en_IN` split (1 million synt
 
 ## Does it work? The check **[call]**
 
-**This comes before the web app.** Build order: engine, then a simple script to run it, then this check, then the web app only if the check passes.
+**This comes before the web app.** Build order: engine, then a simple script to run it, then this check, then the web app only if the check passes. (Changed on 2026-12-16: the user asked for the local research page before the check.)
 
 It needs at least 5 flows with known drop-off that we have the right to use. Finding them is an open task. Until they exist, work stops after the engine and script.
 

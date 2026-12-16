@@ -13,7 +13,7 @@ export type Person = Panelist & z.infer<typeof Personality>;
 
 const GROUP = 10;
 
-/** Claude creates the personalities. It is given the goal but never the screens. */
+/** The AI creates the personalities. It is given the goal but never the screens. */
 export async function spawnPeople(flow: Flow, panel: Panelist[], llm: Llm): Promise<Person[]> {
   const people = new Map<string, Person>();
   for (const attempt of [1, 2]) {
@@ -24,10 +24,11 @@ export async function spawnPeople(flow: Flow, panel: Panelist[], llm: Llm): Prom
         id: `spawn/${attempt}/${i + 1}`,
         shared: [],
         personal: `Create a believable individual for each set of facts below. They are about to open an app with this goal: ${flow.goal}
-Industry: ${flow.industry}
+Country: ${flow.country}
+Industry: ${flow.industry}${flow.who ? `\nThe researcher asked for: ${flow.who} Follow this where it does not contradict the facts.` : ""}
 
 Rules:
-- Keep every fact. Do not add names, religion or caste.
+- Keep every fact. If two answers cannot both be true of one person, keep the first and treat the other as not applying to them. Do not add names, religion, caste or ethnicity.
 - "industryHistory" is this person's own past with this industry: for example never used it, uses a rival every week, had a bad experience, or handles it for the family. Let it shape what they trust and worry about. Vary it across the group.
 - Make the people differ from one another in patience, confidence with apps, caution and attitude to money. Do not let their state, sex, age or job decide these.
 - Include ordinary, capable people. Most should not be extreme.

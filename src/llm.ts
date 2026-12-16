@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { Budget, cost, usageTokens, type Model } from "./budget.js";
@@ -21,7 +22,20 @@ export interface Request<T> {
 }
 export type Result<T> = { ok: true; data: T } | { ok: false; reason: "refused" | "truncated" | "invalid" | "error" };
 export type Params = Anthropic.MessageCreateParamsNonStreaming;
-export type Transport = (params: Params, id: string) => Promise<Anthropic.Message>;
+export interface Transport {
+  (params: Params, id: string): Promise<Anthropic.Message>;
+  /** True when answers are canned, so they are never mixed with real ones. */
+  canned?: boolean;
+  /** Most input tokens the tool itself adds to each call, for the spending limit. */
+  extraTokens?: number;
+}
+
+/** A problem that trying again cannot fix, such as no credit. */
+export class FatalError extends Error {}
+
+export class Stopped extends Error {
+  constructor() { super("Stopped by you. Finished work is saved, so you can continue later."); }
+}
 
 export function claudeTransport(): Transport {
   const client = new Anthropic({ maxRetries: 5 });
@@ -36,9 +50,10 @@ export class Llm {
   private errorsInARow = 0;
   private stopped: unknown;
 
-  constructor(private o: { model: Model; transport: Transport; budget: Budget; journal: Journal; parallel?: number }) {}
+  constructor(private o: { model: Model; transport: Transport; budget: Budget; journal: Journal; parallel?: number; signal?: AbortSignal }) {}
 
   get spent() { return this.o.budget.spent; }
+  get tokens() { return this.o.journal.tokens; }
 
   async call<T>(req: Request<T>): Promise<Result<T>> {
     const params = this.params(req);
@@ -50,6 +65,7 @@ export class Llm {
     else this.active++;
     try {
       if (this.stopped) throw this.stopped;
+      if (this.o.signal?.aborted) throw new Stopped();
       return await this.send(req, params, key);
     } catch (error) {
       this.stopped ??= error;
@@ -63,25 +79,32 @@ export class Llm {
 
   private async send<T>(req: Request<T>, params: Params, key: string): Promise<Result<T>> {
     const { model, budget, journal, transport } = this.o;
-    const ceiling = cost(model, { input: 0, cacheWrite: inputCeiling(req), output: req.maxTokens });
-    budget.reserve(ceiling);
+    const ceiling = transport.canned ? 0 : cost(model, { input: 0, cacheWriteHour: inputCeiling(req) + (transport.extraTokens ?? 0), output: req.maxTokens });
+    await budget.reserve(ceiling);
+    if (this.stopped || this.o.signal?.aborted) {
+      budget.settle(ceiling, 0);
+      throw this.stopped ?? new Stopped();
+    }
     let message: Anthropic.Message;
     try {
       message = await transport(params, req.id);
     } catch (error) {
       // The call may still have been billed if the connection dropped, so count it in full.
-      const mayBeBilled = error instanceof Anthropic.APIConnectionError;
+      const mayBeBilled = error instanceof Anthropic.APIConnectionError || error instanceof OpenAI.APIConnectionError;
       budget.settle(ceiling, mayBeBilled ? ceiling : 0);
       if (mayBeBilled) journal.add({ id: req.id, costUsd: ceiling });
-      const temporary = mayBeBilled || (error instanceof Anthropic.APIError && (error.status === 408 || error.status === 409 || error.status === 429 || (error.status ?? 0) >= 500));
+      const status = error instanceof Anthropic.APIError || error instanceof OpenAI.APIError ? error.status ?? 0 : 0;
+      const temporary = mayBeBilled || [408, 409, 429].includes(status) || status >= 500;
       if (!temporary || ++this.errorsInARow >= MAX_ERRORS_IN_A_ROW) throw error;
       return { ok: false, reason: "error" };
     }
     this.errorsInARow = 0;
-    const costUsd = cost(model, usageTokens(message.usage));
+    const used = usageTokens(message.usage);
+    const costUsd = cost(model, used);
+    const tokens = Object.values(used).reduce((sum, n) => sum + n, 0);
     budget.settle(ceiling, costUsd);
     const result = read(message, req.schema);
-    journal.add({ id: req.id, costUsd, key, result });
+    journal.add({ id: req.id, costUsd, tokens, key, result });
     return result;
   }
 

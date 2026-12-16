@@ -3,14 +3,21 @@ import { dirname, resolve } from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import { DEFAULT_MODEL, MODELS } from "./budget.js";
+import { DEFAULT_COUNTRY } from "./countries.js";
 import type { Block } from "./llm.js";
 import { Audience } from "./personas.js";
 
+export const MAX_QUESTIONS = 6, MAX_ANSWERS = 8;
 export const FlowFile = z.strictObject({
   title: z.string().min(1),
   goal: z.string().min(1),
   /** Free text, such as "digital payments" or "health insurance". Shapes the people created. */
   industry: z.string().min(1),
+  country: z.string().trim().min(1).default(DEFAULT_COUNTRY),
+  /** Who should take part, in the researcher's own words. */
+  who: z.string().optional(),
+  /** Things that matter in this industry. The people are spread evenly over the answers. */
+  questions: z.array(z.strictObject({ question: z.string().trim().min(1), answers: z.array(z.string().trim().min(1)).min(1).max(MAX_ANSWERS) })).max(MAX_QUESTIONS).default([]),
   screens: z.array(z.strictObject({ image: z.string(), note: z.string().optional() })).min(4).max(8),
   audience: Audience.prefault({}),
   panel: z.number().int().min(1).max(100).default(20),
@@ -43,13 +50,19 @@ export async function loadFlow(file: string, overrides: Partial<Pick<FlowFile, "
   return { ...checked.data, screens };
 }
 
+const MAX_WIDTH = 1280, MAX_HEIGHT = 1400;
+/** Claude counts roughly one token per 28 x 28 pixel patch. Large images are scaled down first. */
+export function imageTokens(width: number, height: number): number {
+  const scale = Math.min(1, MAX_WIDTH / width, MAX_HEIGHT / height);
+  return Math.ceil((width * scale) / 28) * Math.ceil((height * scale) / 28);
+}
+
 async function loadImage(file: string): Promise<Screen["image"]> {
   try {
     const { data, info } = await sharp(file).rotate()
-      .resize({ width: 1280, height: 1400, fit: "inside", withoutEnlargement: true })
+      .resize({ width: MAX_WIDTH, height: MAX_HEIGHT, fit: "inside", withoutEnlargement: true })
       .png().toBuffer({ resolveWithObject: true });
-    // Claude counts roughly one token per 28 x 28 pixel patch.
-    return { type: "image", data: data.toString("base64"), tokens: Math.ceil(info.width / 28) * Math.ceil(info.height / 28) };
+    return { type: "image", data: data.toString("base64"), tokens: imageTokens(info.width, info.height) };
   } catch (error) {
     throw new Error(`Could not open the screenshot ${file}: ${(error as Error).message}`);
   }

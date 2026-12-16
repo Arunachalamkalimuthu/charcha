@@ -1,43 +1,69 @@
 /**
- * Builds data/personas-india.jsonl from nvidia/Nemotron-Personas-India (CC BY 4.0).
- * Reads 105 blocks of 100 rows at seeded random positions and keeps 10,000 adults.
+ * Builds data/personas-<country>.jsonl from NVIDIA Nemotron-Personas (CC BY 4.0).
+ * Reads blocks of 100 rows at seeded random positions and keeps adults.
  * Only demographic facts are kept. The written profiles, which include names, are left out.
+ *
+ *   npm run build:personas -- japan france      (no names: every country without a file)
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { rng, shuffle } from "../src/random.js";
+import { SOURCES, type Source } from "./countries.js";
 
-const TOTAL = 1_000_000, BLOCK = 100, BLOCKS = 105, KEEP = 10_000;
-const random = rng(20261216);
-const starts = new Set<number>();
-while (starts.size < BLOCKS) starts.add(Math.floor(random() * (TOTAL / BLOCK)) * BLOCK);
+const BLOCK = 100;
+const cache = join(tmpdir(), "charcha-personas");
+mkdirSync(cache, { recursive: true });
 
-async function block(offset: number): Promise<Record<string, any>[]> {
-  const url = `https://datasets-server.huggingface.co/rows?dataset=nvidia/Nemotron-Personas-India&config=default&split=en_IN&offset=${offset}&length=${BLOCK}`;
+async function block(s: Source, offset: number): Promise<Record<string, any>[]> {
+  const url = `https://datasets-server.huggingface.co/rows?dataset=${s.dataset}&config=default&split=${s.split}&offset=${offset}&length=${BLOCK}`;
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return ((await res.json()) as any).rows.map((r: any) => r.row);
     } catch (error) {
-      if (attempt === 8) throw error;
+      if (attempt === 10) throw error;
       await new Promise((r) => setTimeout(r, attempt * 5000));
     }
   }
 }
 
-const people: object[] = [];
-let dropped = 0;
-for (const start of starts) {
-  for (const r of await block(start)) {
-    if (r.age < 18) { dropped++; continue; }
-    people.push({
-      id: r.uuid, age: r.age, sex: r.sex, maritalStatus: r.marital_status, education: r.education_level,
-      occupation: r.occupation, language: r.first_language, zone: r.zone, state: r.state, district: r.district,
-    });
+async function build(country: string, s: Source) {
+  const random = rng(20261216);
+  const starts = new Set<number>();
+  const blocks = s.blocks ?? Math.ceil((s.keep / BLOCK) * 1.4);
+  const raw: Record<string, any>[] = [];
+  const saved = join(cache, `${country}.json`);
+  while (starts.size < blocks) starts.add(Math.floor(random() * (s.total / BLOCK)) * BLOCK);
+  if (existsSync(saved)) raw.push(...JSON.parse(readFileSync(saved, "utf8")));
+  else {
+    for (const start of starts) for (const r of await block(s, start)) if (r.age >= 18) raw.push(r);
+    writeFileSync(saved, JSON.stringify(raw));
   }
-  console.log(`${people.length} kept, ${dropped} dropped`);
+  const unknown = new Set<string>();
+  const people = raw.map((r) => {
+    const value = (field: keyof Source["translate"], column: string | undefined) => {
+      if (!column || r[column] == null) return undefined;
+      const words = s.translate[field];
+      if (words && !(r[column] in words)) unknown.add(`${field}: ${r[column]}`);
+      return words ? words[r[column]] : r[column];
+    };
+    return {
+      id: r.uuid, age: r.age, sex: value("sex", "sex"), maritalStatus: value("maritalStatus", "marital_status"), education: value("education", "education_level"),
+      occupation: s.occupation ? s.occupation(r.occupation) : r.occupation, language: value("language", s.language), zone: value("zone", s.zone),
+      state: value("state", s.state), district: s.district ? r[s.district] : undefined,
+    };
+  });
+  if (unknown.size) throw new Error(`${country} has values with no translation:\n${[...unknown].join("\n")}`);
+  const kept = shuffle(people, random).slice(0, s.keep);
+  if (kept.length < s.keep) throw new Error(`Only ${kept.length} adults for ${country}`);
+  writeFileSync(`data/personas-${country}.jsonl`, kept.map((p) => JSON.stringify(p)).join("\n") + "\n");
+  console.log(`${country}: ${kept.length}`);
 }
-const kept = shuffle(people, random).slice(0, KEEP);
-if (kept.length < KEEP) throw new Error(`Only ${kept.length} personas; raise BLOCKS`);
-writeFileSync("data/personas-india.jsonl", kept.map((p) => JSON.stringify(p)).join("\n") + "\n");
-console.log(`Wrote ${kept.length}`);
+
+const asked = process.argv.slice(2);
+for (const country of asked.length ? asked : Object.keys(SOURCES).filter((c) => !existsSync(`data/personas-${c}.jsonl`))) {
+  if (!SOURCES[country]) throw new Error(`Unknown country ${country}. Choose from: ${Object.keys(SOURCES).join(", ")}`);
+  try { await build(country, SOURCES[country]); } catch (error) { console.error((error as Error).message); process.exitCode = 1; }
+}

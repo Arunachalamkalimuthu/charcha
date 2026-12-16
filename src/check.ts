@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
 import { z } from "zod";
+import type { Model } from "./budget.js";
 import { pickedRight, RealData, simulatedLoss, worstScreens } from "./compare.js";
 import { loadFlow, readJson, type Flow } from "./flow.js";
 import type { Transport } from "./llm.js";
-import type { Persona } from "./personas.js";
 import { flowBlocks } from "./prompts.js";
 import { rng, shuffle } from "./random.js";
 import { openRun, runTest } from "./run.js";
@@ -48,7 +48,7 @@ async function plainPrompt(flow: Flow, transport: Transport, out: string, budget
   return result.data;
 }
 
-export async function runCheck(o: { flowsDir: string; out: string; personas: Persona[]; transport: Transport; budgetUsd: number; log: (line: string) => void }): Promise<void> {
+export async function runCheck(o: { flowsDir: string; out: string; transport: Transport; budgetUsd: number; log: (line: string) => void; pickModel?: (model: Model) => Model }): Promise<void> {
   const ratingsFile = join(o.out, "ratings.csv");
   if (existsSync(ratingsFile)) throw new Error(`${ratingsFile} already exists. Score it, or choose another --out folder.`);
   const names = readdirSync(o.flowsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
@@ -57,6 +57,7 @@ export async function runCheck(o: { flowsDir: string; out: string; personas: Per
   const flows = await Promise.all(names.map(async (name) => {
     const dir = join(o.flowsDir, name);
     const flow = await loadFlow(join(dir, "flow.json"));
+    flow.model = o.pickModel?.(flow.model) ?? flow.model;
     const real = readJson(join(dir, "real.json"), RealData);
     const { mostInformationScreen } = readJson(join(dir, "check.json"), CheckFile);
     if (real.reached.length !== flow.screens.length) throw new Error(`${name}: real.json must have ${flow.screens.length} numbers in "reached"`);
@@ -69,7 +70,7 @@ export async function runCheck(o: { flowsDir: string; out: string; personas: Per
   const findings: { source: "charcha" | "plainPrompt"; flow: string; screen: number; problem: string; fix: string }[] = [];
   for (const { name, flow, real, mostInformationScreen } of flows) {
     o.log(`\n${name}`);
-    const report = await runTest({ flow, personas: o.personas, transport: o.transport, out: join(o.out, name), budgetUsd: o.budgetUsd, log: o.log });
+    const report = await runTest({ flow, transport: o.transport, out: join(o.out, name), budgetUsd: o.budgetUsd, log: o.log });
     if (report.partial) throw new Error(`${name}: ${report.partial}`);
     if (!report.summary) throw new Error(`${name}: no findings were written. Use a new --out folder to try again.`);
     const plain = await plainPrompt(flow, o.transport, join(o.out, `${name}-plain`), o.budgetUsd);

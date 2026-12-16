@@ -15,7 +15,7 @@ export const people: Persona[] = Array.from({ length: 200 }, (_, i) => ({
 }));
 
 export const flow = (over: Partial<Flow> = {}): Flow => ({
-  title: "Test flow", goal: "Sign up", industry: "payments", audience: Audience.parse({}), panel: 12, seed: 1, model: "claude-opus-5-5",
+  title: "Test flow", goal: "Sign up", industry: "payments", country: "India", questions: [], audience: Audience.parse({}), panel: 12, seed: 1, model: "claude-opus-5-5",
   screens: [1, 2, 3, 4].map((n) => ({ number: n, image: { type: "image", data: `IMAGE${n}`, tokens: 100 } })),
   ...over,
 });

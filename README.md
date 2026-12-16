@@ -1,14 +1,14 @@
 # Charcha
 
-Test an app flow on a simulated Indian audience before real people see it.
+Test an app flow on simulated people, from any country and in any industry, before real people see it.
 
-Give Charcha 4 to 8 screenshots and a goal. Claude creates a panel of people, each with their own personality and history with your industry. They go through the flow one screen at a time, debate where they disagree, and you get a report on what to fix and what to ask real users.
+Give Charcha 4 to 8 screenshots and a goal. An AI model creates a panel of people, each with their own personality and history with your industry. They go through the flow one screen at a time, debate where they disagree, and you get a report on what to fix and what to ask real users.
 
 > **This is not a survey.** Every reaction is imagined by an AI model. Use it to find things worth checking, not to predict what real people will do.
 
-**Status: early and unproven.** There is a command-line tool but no web app yet. We have not yet shown that it beats asking an AI model once. The [check](#does-it-work) below is how we will find out.
+**Status: early and unproven.** We have not yet shown that it beats asking an AI model once. The [check](#does-it-work) below is how we will find out.
 
-In a first 12-person trial on the invented example app, Charcha and one plain prompt named the same worst screen. The panel gave more detail on why people would stop, but its members sounded too alike and too many of them stopped. That trial also exposed a debate bug, since fixed.
+In a first 12-person trial on the invented example app, Charcha and one plain prompt named the same worst screen. The panel gave more detail on why people would stop, but its members sounded too alike and too many of them stopped. That trial also exposed a debate bug, since fixed. In a later 8-person trial with GPT-6.2 Sol, all 8 stopped at that same screen, so nobody saw the last two.
 
 ## Try it
 
@@ -18,14 +18,32 @@ You need Node 22 or later.
 git clone https://github.com/Arunachalamkalimuthu/charcha.git
 cd charcha
 npm install
-npm run charcha -- run examples/demo-wallet/flow.json --fake
+npm run ui
 ```
 
-`--fake` uses canned answers, so it needs no key and costs nothing. For a real run, set `ANTHROPIC_API_KEY` to a [Claude API key](https://platform.claude.com/) and drop `--fake`:
+Open http://localhost:4317 and say what you want to find out, such as "why do people in Brazil give up when they buy pet insurance in our app?". The AI fills in the form: industry, country, goal, ages and the questions that matter in that industry. Change anything you like, add your screenshots and start. The page runs only on your computer. Choose **Demo answers** for a free look with canned answers.
+
+## Choose who answers
+
+| In the page | `--use` | What you need | Who pays |
+|---|---|---|---|
+| Claude Code login | `claude-code` | Claude Code, signed in | Your Claude plan's allowance |
+| Claude API key | `claude-api` | `ANTHROPIC_API_KEY` | Your Claude API account |
+| Codex login (ChatGPT) | `codex` | Codex, after `codex login` | Your ChatGPT plan's Codex allowance |
+| OpenAI API key | `openai-api` | `OPENAI_API_KEY` | Your OpenAI API account |
+
+Set keys in your terminal before starting Charcha. The page never asks for them. A ChatGPT plan does not include OpenAI API use.
+
+The two logins are for your own use on your own computer. They use more tokens per person than a key, because the screens are sent again for each call. Costs shown for them are what the same work would cost at API prices.
+
+Both logins have been tried with real runs. The two API key options are only covered by tests with made-up replies so far.
+
+## Use the command line
 
 ```bash
 npm run charcha -- run examples/demo-wallet/flow.json --estimate   # rough cost only
-npm run charcha -- run examples/demo-wallet/flow.json --budget 5
+npm run charcha -- run examples/demo-wallet/flow.json --fake       # canned answers, free
+npm run charcha -- run examples/demo-wallet/flow.json --use codex --budget 5
 ```
 
 The run stops before it passes the spending limit, and finished work is kept. Repeat the command with the same `--out` folder to continue.
@@ -40,28 +58,41 @@ Copy `examples/demo-wallet`, replace the screenshots and edit `flow.json`:
   "industry": "health insurance",
   "goal": "Buy a policy for my parents",
   "screens": [{ "image": "1.png" }, { "image": "2.png", "note": "price page" }, { "image": "3.png" }, { "image": "4.png" }],
+  "country": "India",
+  "who": "People whose parents have no cover",
   "audience": { "minAge": 25, "maxAge": 50, "zones": ["Urban"], "states": ["Kerala", "Tamil Nadu"] },
+  "questions": [{ "question": "Do they already have a policy?", "answers": ["Yes", "No, never", "They let it lapse"] }],
   "panel": 20
 }
 ```
 
-You can filter by `minAge`, `maxAge`, `sex`, `states`, `zones`, `education`, `occupations` and `languages`. `npm run charcha -- audience` lists the values.
+You can filter by `minAge`, `maxAge`, `sex`, `states`, `zones`, `education`, `occupations` and `languages`. `npm run charcha -- audience japan` lists the values for a country. `states` means that country's main regions, and not every country has `zones` or `languages`.
 
-With no filters, the panel mirrors adults in the dataset. That means mostly rural, with many people who cannot read, so most app flows need a narrower audience.
+`questions` are the things that matter in your industry. People are spread evenly over the answers, so the groups are not real shares. The report shows who stopped in each group.
 
-**Screenshots are sent to the Claude API.** Remove personal data first, and only use screens you have the right to share. Everything else stays on your machine.
+## Countries
+
+There is population data for Belgium, Brazil, El Salvador, France, Germany, India, Japan, Singapore, South Korea, the United Kingdom, the United States and Vietnam.
+
+Any other country works too, but the AI then invents the age, place and job of each person as well, so the mix will not match the real country. The page and the report say so. Describe the people you want in `who`; the only filters are ages.
+
+Everyone answers in English, whatever their language.
+
+With no filters, the panel mirrors adults in the dataset. In India that means mostly rural, with many people who cannot read, so most app flows need a narrower audience.
+
+**Screenshots are sent to the AI you choose**, Anthropic's or OpenAI's. Remove personal data first, and only use screens you have the right to share. Everything else stays on your machine.
 
 ## How it works
 
-1. **Pick people.** Age, place, education and job are sampled from 10,000 synthetic Indian adults.
-2. **Create personalities.** Claude invents each person's habits, attitude to money, trust and past with your industry. It does not see your screens at this point.
-3. **Walk the flow.** Each person is a separate Claude agent that sees one screen at a time and never a later one.
+1. **Pick people.** Age, place, education and job are sampled from synthetic adults that follow the country's statistics: 10,000 for India and 3,000 for each other country. Your industry questions are then shared out among them.
+2. **Create personalities.** The AI invents each person's habits, attitude to money, trust and past with your industry. It does not see your screens at this point.
+3. **Walk the flow.** Each person is a separate AI agent that sees one screen at a time and never a later one.
 4. **Debate.** People who reached a disputed screen take sides, discuss it, then vote again.
 5. **Report.** Counts come from code, not from the model. Findings that cite comments that do not exist are dropped.
 
 ## Compare with real numbers
 
-Put real drop-off in a file such as [`real.json`](examples/demo-wallet/real.json) (the numbers there are invented), then run:
+Type the real numbers into the finished study in the page, or put them in a file such as [`real.json`](examples/demo-wallet/real.json) (the numbers there are invented), then run:
 
 ```bash
 npm run charcha -- compare runs/<folder> real.json
@@ -102,4 +133,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The most useful contribution is a flow w
 
 ## Licence
 
-Code: [MIT](LICENSE). Persona data: CC BY 4.0, from NVIDIA Nemotron-Personas-India. See [data/README.md](data/README.md).
+Code: [MIT](LICENSE). Persona data: CC BY 4.0, from NVIDIA Nemotron-Personas. See [data/README.md](data/README.md).

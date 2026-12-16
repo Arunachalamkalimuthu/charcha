@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_COUNTRY, peopleSource } from "./countries.js";
 import { changedPosition, type Debate } from "./debate.js";
 import type { Flow } from "./flow.js";
 import type { Llm } from "./llm.js";
@@ -16,10 +17,10 @@ const Summary = z.object({
 export type Summary = z.infer<typeof Summary>;
 export interface ScreenCount { screen: number; answered: number; continued: number; stopped: number; noAnswer: number }
 export interface Report {
-  label: string; title: string; goal: string; industry: string; model: string; seed: number; people: Person[];
+  label: string; title: string; goal: string; industry: string; country?: string; model: string; seed: number; people: Person[];
   /** Set when the run stopped early. */
   partial?: string;
-  screens: ScreenCount[]; summary: Summary | null; debates: Debate[]; walk: Walk; costUsd: number;
+  screens: ScreenCount[]; summary: Summary | null; debates: Debate[]; walk: Walk; costUsd: number; tokens: number;
 }
 
 export function countScreens(screens: number, walk: Walk): ScreenCount[] {
@@ -68,7 +69,7 @@ export function renderReport(r: Report): string {
   const out = [
     `# ${cell(r.title)}`, "", `**${LABEL}**`, "",
     "These are reactions imagined by an AI model. Use them to find things worth checking, not to predict what real people will do.", "",
-    `${r.people.length} people. Goal: ${cell(r.goal)}. Industry: ${cell(r.industry)}. Model: ${r.model}. Seed: ${r.seed}. Cost: $${r.costUsd.toFixed(2)}.`, "",
+    `${r.people.length} people. Goal: ${cell(r.goal)}. Industry: ${cell(r.industry)}. Model: ${r.model}. Seed: ${r.seed}. Cost at API prices: $${r.costUsd.toFixed(2)} (${r.tokens.toLocaleString("en")} tokens).`, "",
   ];
   if (r.partial) out.push(`> **This run is incomplete.** ${r.partial}`, "");
   out.push("## Screen by screen", "", "| Screen | Saw it | Continued | Stopped | No answer | Main reason for stopping |", "|---|---|---|---|---|---|",
@@ -86,7 +87,7 @@ export function renderReport(r: Report): string {
       ...d.transcript.map((t) => `> **${t.label}:** ${cell(t.says)}\n>`), "");
   }
   if (r.summary?.askRealPeople.length) out.push("## Ask real people", "", ...r.summary.askRealPeople.map((q) => `- ${cell(q)}`), "");
-  out.push("## The people", "", "Ages, places, education and jobs are sampled from NVIDIA Nemotron-Personas-India (CC BY 4.0). Personalities are invented for this run.", "",
+  out.push("## The people", "", peopleSource(r.country ?? DEFAULT_COUNTRY), "",
     ...r.people.map((p) => `- **${p.label}** ${cell(facts(p))}. ${cell(p.personality)} ${cell(p.industryHistory)}`), "",
     "## Every comment", "", ...sortSteps(r.walk.steps).map((s) => `- ${cell(commentText(s))}`), "");
   return out.join("\n");

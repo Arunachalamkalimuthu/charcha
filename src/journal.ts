@@ -1,11 +1,12 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
-interface Entry { id: string; costUsd: number; key?: string; result?: unknown }
+interface Entry { id: string; costUsd: number; tokens?: number; key?: string; result?: unknown }
 
 /** One line per paid call. Lets an interrupted run resume without paying twice. */
 export class Journal {
   private results = new Map<string, unknown>();
   spent = 0;
+  tokens = 0;
 
   constructor(private file: string) {
     if (!existsSync(file)) return;
@@ -17,6 +18,7 @@ export class Journal {
   }
   private remember(entry: Entry) {
     this.spent += entry.costUsd;
+    this.tokens += entry.tokens ?? 0;
     if (entry.key) this.results.set(entry.key, entry.result);
   }
   get(key: string): unknown { return this.results.get(key); }

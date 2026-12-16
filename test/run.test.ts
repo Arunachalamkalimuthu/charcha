@@ -51,7 +51,12 @@ it("drops findings that cite unknown comments or none", () => {
   expect(kept.findings).toEqual([finding(["P01-S1"])]);
   expect(countScreens(1, walk)).toEqual([{ screen: 1, answered: 1, continued: 0, stopped: 1, noAnswer: 1 }]);
 });
-it("estimates more for larger panels", () => expect(estimateCost(flow({ panel: 100 }))).toBeGreaterThan(estimateCost(flow({ panel: 20 }))));
+it("estimates more for larger panels", () => {
+  const base = { model: "claude-opus-5-5" as const, imageTokens: [900, 900, 900, 900] };
+  expect(estimateCost({ ...base, panel: 100 })).toBeGreaterThan(estimateCost({ ...base, panel: 20 }));
+  expect(estimateCost({ ...base, panel: 20, connection: "claude-code" })).toBeGreaterThan(estimateCost({ ...base, panel: 20 }));
+  expect(estimateCost({ ...base, panel: 20, connection: "demo" })).toBe(0);
+});
 
 it("measures loss as a share of those who reached the screen", () => {
   const real = RealData.parse({ reached: [1000, 500, 100], finished: 10 });

@@ -2,7 +2,6 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCheck, scoreCheck, usefulShares, verdict, type FlowResult } from "../src/check.js";
-import { loadPersonas } from "../src/personas.js";
 import { promptOf, recorder, tempDir } from "./helpers.js";
 
 const results = (charcha: number, plain: number, most: number, n = 5): FlowResult[] =>
@@ -31,11 +30,11 @@ it("runs the whole check without leaking real data or the source of a finding", 
     writeFileSync(join(flowsDir, name, "check.json"), '{"mostInformationScreen":3}');
   }
   const { calls, transport } = recorder();
-  await runCheck({ flowsDir, out, personas: loadPersonas(), transport, budgetUsd: 100, log: () => {} });
+  await runCheck({ flowsDir, out, transport, budgetUsd: 100, log: () => {} });
   expect(calls.some((c) => /98761|54321/.test(promptOf(c.params)))).toBe(false);
   const csv = readFileSync(join(out, "ratings.csv"), "utf8");
   expect(csv).not.toMatch(/charcha|plain/i);
   writeFileSync(join(out, "ratings.csv"), csv.replace(/,$/gm, ",yes"));
   expect(scoreCheck(out).pass).toBe(false); // Equal usefulness is a fail.
-  await expect(runCheck({ flowsDir, out, personas: loadPersonas(), transport, budgetUsd: 100, log: () => {} })).rejects.toThrow(/already exists/);
+  await expect(runCheck({ flowsDir, out, transport, budgetUsd: 100, log: () => {} })).rejects.toThrow(/already exists/);
 });
