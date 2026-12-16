@@ -23,7 +23,7 @@ npm install
 npm run ui
 ```
 
-Open http://localhost:4317 and say what you want to find out, such as "why do people in Brazil give up when they buy pet insurance in our app?". The AI fills in the form: industry, country, goal, ages and the questions that matter in that industry. Change anything you like, add your screenshots and start. The page runs only on your computer. Choose **Demo answers** for a free look with canned answers.
+Open http://localhost:4317 and say what you want to find out, such as "why do people in Brazil give up when they buy pet insurance in our app?". The AI fills in the form: industry, country, goal, ages and the questions that matter in that industry. Change anything you like, add your screenshots and start. The page runs only on your computer. For a free look, choose **Use the example app** under Screens and **Demo answers** under Who answers. The answers are canned.
 
 ## Choose who answers
 

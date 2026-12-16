@@ -5,3 +5,6 @@ runs/
 .DS_Store
 /flows/
 site-dist/
+video/.venv/
+video/.models/
+video/.frames/

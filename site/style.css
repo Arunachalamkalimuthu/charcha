@@ -26,7 +26,7 @@ main:focus { outline: none; }
 .soft { color: var(--soft); }
 
 .top { background: var(--board); color: var(--board-ink); }
-.top .wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2rem; padding-block: 1.1rem; }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 2rem; padding-block: 1rem; }
 .top a { color: inherit; } .name { font-weight: 800; font-size: 1.5rem; text-decoration: none; margin-right: auto; }
 .top nav { display: flex; gap: 1.5rem; } .top nav a { text-decoration: none; padding-block: 0.25rem; } .top nav a:hover, .top nav a.here { text-decoration: underline; text-decoration-thickness: 2px; }
 .top :focus-visible, .hero .lead :focus-visible { outline-color: var(--board-ink); }

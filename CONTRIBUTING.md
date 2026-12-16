@@ -6,7 +6,7 @@ npm run typecheck
 npm test
 ```
 
-Tests use canned answers and need no API key.
+Tests use canned answers and need no API key. `test/ui.test.ts` clicks through the page in Google Chrome, and is skipped if Chrome is not installed.
 
 **Please keep these rules:**
 

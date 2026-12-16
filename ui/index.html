@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Charcha</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header class="top">
-    <a class="name" href="#/">Charcha</a>
-    <nav><a href="#/">Studies</a><a href="#/new">New study</a></nav>
-  </header>
+  <header class="top"><div class="wrap">
+    <a class="name" href="#/"><img src="/logo.svg" alt="Charcha" width="148" height="40"></a>
+    <nav aria-label="Main"><a href="#/">Studies</a><a href="#/new">New study</a></nav>
+  </div></header>
   <main id="app" tabindex="-1"></main>
   <dialog id="panel" aria-labelledby="panel-title"></dialog>
 </body>

@@ -22,7 +22,7 @@ async function api(path, body) {
   return data;
 }
 const money = (n) => `$${n.toFixed(2)}`;
-const number = (n) => n.toLocaleString("en-IN");
+const number = (n) => n.toLocaleString();
 const percent = (n) => (n === null || n === undefined ? "Nobody here" : `${Math.round(n * 100)}%`);
 const plural = (n, one, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
 const listOf = (items) => new Intl.ListFormat("en").format(items.map(String));
@@ -38,16 +38,27 @@ const CONNECTION_TEXT = {
   demo: ["Demo answers", "Free. The answers are canned and mean nothing.", ""],
 };
 
-let leave = () => {};
+// A file dropped beside the box would otherwise replace the page and lose the form.
+for (const type of ["dragover", "drop"]) addEventListener(type, (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+
+/** The yellow signboard at the top of every page. */
+const board = (...children) => h("div", { className: "board" }, h("div", { className: "wrap" }, children));
+
+let leave = () => {}, visit = 0;
 async function route() {
   leave(); leave = () => {};
+  const mine = ++visit, current = () => mine === visit; // A page that loads late must not replace a newer one.
   if (panel.open) panel.close();
   const [, page, id] = location.hash.split("/");
+  for (const a of document.querySelectorAll(".top nav a")) {
+    if (a.hash === (page === "new" ? "#/new" : page ? "" : "#/")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
   try {
-    if (page === "new") await newStudy();
-    else if (page === "study" && id) await study(decodeURIComponent(id));
-    else await studies();
-  } catch (error) { app.replaceChildren(h("h1", {}, "This page could not open"), h("p", { className: "alert" }, error.message)); }
+    if (page === "new") await newStudy(current);
+    else if (page === "study" && id) await study(decodeURIComponent(id), current);
+    else await studies(current);
+  } catch (error) { if (current()) app.replaceChildren(board(h("h1", {}, "This page could not open")), h("div", { className: "wrap body" }, h("p", { className: "alert" }, error.message))); }
+  if (!current()) return;
   scrollTo(0, 0);
   app.focus({ preventScroll: true });
 }
@@ -55,33 +66,74 @@ addEventListener("hashchange", route);
 
 // ---------- Studies
 const STATES = { done: "Finished", running: "Running", stopping: "Stopping", incomplete: "Incomplete" };
-async function studies() {
+async function studies(current) {
   const all = await api("studies");
+  if (!current()) return;
   document.title = "Studies, Charcha";
+  let timer;
+  leave = () => clearTimeout(timer);
+  const again = (known) => { timer = setTimeout(async () => {
+    const now = await api("studies").catch(() => known);
+    if (!current()) return;
+    if (JSON.stringify(now) !== JSON.stringify(known)) {
+      const focused = document.activeElement?.getAttribute("href");
+      drawStudies(now);
+      if (focused) app.querySelector(`a[href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    }
+    if (now.some(isLive)) again(now);
+  }, 2000); };
+  drawStudies(all);
+  if (all.some(isLive)) again(all);
+}
+const isLive = (s) => s.state === "running" || s.state === "stopping";
+function drawStudies(all) {
+  const result = (s) => {
+    if (s.state !== "done") return "";
+    if (!s.worst.length) return "Nobody got off";
+    const x = s.line[s.worst[0] - 1];
+    return s.worst.length === 1 ? `${x.stopped} of ${x.answered} got off at screen ${s.worst[0]}` : `Most got off at screens ${listOf(s.worst)}`;
+  };
   app.replaceChildren(
-    h("div", { className: "stack" }, h("h1", {}, "See where people get off, before you launch"),
-      h("p", {}, "Show your app screens to simulated people from the country you choose. Watch who carries on, who gives up and what they say to each other."),
-      h("a", { className: "button main", href: "#/new" }, "New study")),
-    h("section", { className: "stack" }, h("h2", {}, "Your studies"),
-      all.length ? h("ul", { className: "studies", style: "width:100%" }, all.map((s) => h("li", {}, h("a", { href: `#/study/${encodeURIComponent(s.id)}` },
-        h("div", {}, h("h3", {}, s.title), h("span", { className: "soft" }, `${s.industry}, ${plural(s.planned, "person", "people")}`)),
-        h("span", {}, STATES[s.state], s.demo ? " (demo answers)" : ""),
-        h("span", { className: "soft" }, s.worst.length ? `Biggest loss at screen ${listOf(s.worst)}` : s.state === "done" ? "Nobody stopped" : s.createdAt ? new Date(s.createdAt).toLocaleString() : "")))))
-        : h("p", {}, "No studies yet. Start one with 4 to 8 screenshots, or use the demo to see how it works without spending anything.")));
+    h("div", { className: "board hero" },
+      h("div", { className: "wrap lead" }, h("h1", {}, "See where people get off, before you launch"),
+        h("div", { className: "stack" }, h("p", {}, "Show your app screens to simulated people. Watch who carries on, who gives up and what they say to each other."), h("a", { className: "button main", href: "#/new" }, "New study"))),
+      h("img", { className: "train", src: "/train.webp", alt: "", width: 2400, height: 900 })),
+    h("section", { className: "wrap body" }, h("div", { className: "stack" }, h("h2", {}, "Your studies"),
+      all.length > 0 && h("p", { className: "soft" }, "The line gets thinner as people get off. Orange marks the screen that lost the most.")),
+      all.length ? h("ul", { className: "studies" }, all.map((s) => h("li", {}, h("a", { href: `#/study/${encodeURIComponent(s.id)}` },
+        h("div", {}, h("h3", {}, s.title), h("div", { className: "soft" }, `${s.industry}, ${plural(s.planned, "person", "people")}`)),
+        mini(s),
+        h("div", {}, h("strong", {}, result(s)), h("div", { className: "soft" }, STATES[s.state], s.demo ? ", demo answers" : "", s.createdAt ? `, ${new Date(s.createdAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""))))))
+        : h("div", { className: "stack" }, h("p", {}, "No studies yet. Start one with your own screenshots, or use the example app and demo answers to look around for free."), h("a", { className: "button", href: "#/new" }, "Start your first study"))));
+}
+/** A study as a small line. Each stretch is as thick as the share of people still on board. The text beside it says the same. */
+function mini(s) {
+  return h("div", { className: "mini", "aria-hidden": "true" }, s.line.map((x, i) => {
+    const left = x.answered ? (x.answered - x.stopped) / (s.planned || 1) : 0;
+    return h("span", { className: `halt${s.worst.includes(i + 1) ? " worst" : ""}${x.answered ? "" : " empty"}` }, h("i", {}), h("b", { style: `height:${left ? 3 + Math.round(left * 13) : 2}px` }));
+  }), h("span", { className: `halt last${s.line.at(-1)?.answered > s.line.at(-1)?.stopped ? "" : " empty"}` }, h("i", {})));
 }
 
 // ---------- New study
 const FILTER_NAMES = { zones: "City or village", sex: "Sex", education: "Education", states: "Region", languages: "Language" };
 const OTHER = "Another country";
-async function newStudy() {
+let draft = null; // The form being filled in, kept while the researcher looks at other pages.
+addEventListener("beforeunload", (e) => { if (draft?.worthKeeping()) e.preventDefault(); });
+async function newStudy(current) {
+  draft ??= await buildForm();
+  if (!current()) return;
   document.title = "New study, Charcha";
+  app.replaceChildren(...draft.nodes);
+  draft.refresh();
+}
+async function buildForm() {
   const options = await api("options");
   let shots = [];
   const picked = Object.fromEntries(Object.keys(FILTER_NAMES).map((f) => [f, new Set()]));
   let timer, turn = 0;
 
   const shotList = h("ol", { className: "shots" });
-  const fileInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", multiple: true, onchange: () => { add([...fileInput.files]); fileInput.value = ""; } });
+  const fileInput = h("input", { type: "file", className: "sr", accept: "image/png,image/jpeg,image/webp", multiple: true, onchange: () => { add([...fileInput.files]); fileInput.value = ""; } });
   const shotError = h("p", { className: "alert", role: "alert" });
   async function add(files) {
     shotError.textContent = "";
@@ -96,7 +148,12 @@ async function newStudy() {
     drawShots(); refresh();
   }
   function drawShots() {
-    const move = (i, to) => { const [s] = shots.splice(i, 1); shots.splice(to, 0, s); drawShots(); };
+    exampleButton.hidden = shots.length > 0; drop.classList.toggle("small", shots.length > 0);
+    const move = (i, to) => {
+      const [s] = shots.splice(i, 1); shots.splice(to, 0, s); drawShots();
+      const buttons = [...shotList.children[to].querySelectorAll(".moves button")], wanted = buttons[to < i ? 0 : 1];
+      (wanted.disabled ? buttons[to < i ? 1 : 0] : wanted).focus();
+    };
     shotList.replaceChildren(...shots.map((s, i) => h("li", {},
       h("img", { src: s.url, alt: `Screen ${i + 1}` }), h("strong", {}, `Screen ${i + 1}`),
       h("input", { value: s.note, placeholder: "Note (optional)", "aria-label": `Note for screen ${i + 1}`, oninput: (e) => { s.note = e.target.value; } }),
@@ -105,21 +162,34 @@ async function newStudy() {
         h("button", { type: "button", disabled: i === shots.length - 1, "aria-label": `Move screen ${i + 1} later`, onclick: () => move(i, i + 1) }, "→"),
         h("button", { type: "button", "aria-label": `Remove screen ${i + 1}`, onclick: () => { URL.revokeObjectURL(s.url); shots.splice(i, 1); drawShots(); refresh(); } }, "Remove")))));
   }
-  const drop = h("div", { className: "drop",
+  const exampleButton = h("button", { type: "button", className: "plain", onclick: async () => {
+    exampleButton.disabled = true; shotError.textContent = "";
+    try {
+      const files = await Promise.all([1, 2, 3, 4, 5].map(async (n) => {
+        const res = await fetch(`/example/${n}.png`);
+        if (!res.ok) throw new Error("The example could not be loaded. Start Charcha again, then retry.");
+        return new File([await res.blob()], `${n}.png`, { type: "image/png" });
+      }));
+      await add(files);
+      for (const [input, text] of [[title, "Example wallet"], [goal, "Sign up and send a first payment to a friend"], [industry, "digital payments"]]) if (!input.value.trim()) input.value = text;
+    } catch (e) { shotError.textContent = e.message; }
+    exampleButton.disabled = false;
+  } }, "No screenshots ready? Use the example app");
+  const drop = h("label", { className: "drop",
     ondragover: (e) => { e.preventDefault(); drop.classList.add("over"); }, ondragleave: () => drop.classList.remove("over"),
     ondrop: (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); } },
-    h("label", {}, h("strong", {}, "Drop 4 to 8 screenshots here, in order, or choose files"), fileInput));
+    h("strong", {}, "Drop 4 to 8 screenshots here, in order"), h("span", { className: "button" }, "Choose files"), fileInput);
 
   const title = h("input", { required: true, placeholder: "Wallet sign-up" });
   const industry = h("input", { required: true, placeholder: "digital payments" });
   const goal = h("input", { required: true, placeholder: "Sign up and send a first payment to a friend" });
-  const minAge = h("input", { type: "number", min: 18, max: 100, value: 18, oninput: refresh });
-  const maxAge = h("input", { type: "number", min: 18, max: 100, value: 45, oninput: refresh });
-  const size = h("input", { type: "number", min: 1, max: 100, value: 20, oninput: refresh });
+  const minAge = h("input", { type: "number", min: 18, max: 100, value: 18, required: true, oninput: refresh });
+  const maxAge = h("input", { type: "number", min: 18, max: 100, value: 45, required: true, oninput: refresh });
+  const size = h("input", { type: "number", min: 1, max: 100, value: 20, required: true, oninput: refresh });
   const seed = h("input", { type: "number", step: 1, value: 1 });
   const model = h("select", { onchange: refresh });
   const drawModels = (id) => model.replaceChildren(...options.connections.find((c) => c.id === id).models.map((m) => h("option", { value: m }, MODEL_NAMES[m] ?? m)));
-  const budget = h("input", { type: "number", min: 0.5, step: 0.5, value: 10, oninput: () => { budgetEdited = true; } });
+  const budget = h("input", { type: "number", min: 0.5, max: 1000, step: 0.5, value: 10, required: true, oninput: () => { budgetEdited = true; } });
   let budgetEdited = false;
 
   const chosen = options.connections.find((c) => c.ready).id;
@@ -149,7 +219,7 @@ async function newStudy() {
   const country = h("select", { onchange: () => changeCountry() }, [...options.countries.map((c) => c.name), OTHER].map((c) => h("option", { value: c, selected: c === options.defaultCountry }, c)));
   const otherCountry = h("input", { placeholder: "United Arab Emirates", oninput: refresh });
   const otherField = h("label", { className: "field", hidden: true }, "Which country?", otherCountry);
-  const filterBox = h("div", {});
+  const filterBox = h("div", { className: "wide" });
   const dataNote = h("p", { className: "soft" });
   const countryName = () => (country.value === OTHER ? otherCountry.value.trim() : country.value);
   const hasData = () => country.value !== OTHER;
@@ -184,12 +254,8 @@ async function newStudy() {
       const answers = h("div", { className: "choices" });
       const drawAnswers = () => answers.replaceChildren(...q.answers.map((a) => h("label", {},
         h("input", { type: "checkbox", checked: a.on, onchange: (e) => { a.on = e.target.checked; } }), h("span", {}, a.text))));
-      const extra = h("input", { placeholder: "Add an answer", "aria-label": `Add an answer to question ${i + 1}`, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); addAnswer(); } } });
-      const addAnswer = () => {
-        const text = extra.value.trim();
-        if (!text || q.answers.length >= 8 || q.answers.some((a) => a.text === text)) return;
-        q.answers.push({ text, on: true }); extra.value = ""; drawAnswers();
-      };
+      const extra = h("input", { value: q.typed ?? "", placeholder: "Add an answer", oninput: (e) => { q.typed = e.target.value; }, "aria-label": `Add an answer to question ${i + 1}`, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); addAnswer(); } } });
+      const addAnswer = () => { keepTyped(q); extra.value = q.typed; drawAnswers(); extra.focus(); };
       drawAnswers();
       return h("fieldset", { className: "question" }, h("legend", { className: "sr" }, `Question ${i + 1}`),
         h("div", { className: "row" }, h("input", { value: q.question, placeholder: "Do they already use a similar app?", "aria-label": `Question ${i + 1}`, oninput: (e) => { q.question = e.target.value; } }),
@@ -198,12 +264,28 @@ async function newStudy() {
     }));
     addQuestion.hidden = questions.length >= 6;
   }
+  /** Adds the answer still sitting in the box. One that is already listed is ticked instead. */
+  function keepTyped(q) {
+    const text = (q.typed ?? "").trim(), same = q.answers.find((a) => a.text === text);
+    if (same) same.on = true;
+    else if (text && q.answers.length < 8) q.answers.push({ text, on: true });
+    else if (text) return;
+    q.typed = "";
+  }
   const addQuestion = h("button", { type: "button", onclick: () => { questions.push({ question: "", answers: [] }); drawQuestions(); questionList.querySelector(".question:last-child input").focus(); } }, "Add a question");
   const setQuestions = (list) => { questions = list.map((q) => ({ question: q.question, answers: q.answers.map((text) => ({ text, on: true })) })); drawQuestions(); };
-  const chosenQuestions = () => questions.map((q) => ({ question: q.question.trim(), answers: q.answers.filter((a) => a.on).map((a) => a.text) })).filter((q) => q.question && q.answers.length);
+  const chosenQuestions = () => questions.map((q) => ({ question: q.question.trim(), answers: q.answers.filter((a) => a.on).map((a) => a.text) })).filter((q) => q.question || q.answers.length);
+  const questionProblem = () => {
+    for (const [i, q] of questions.entries()) {
+      const text = q.question.trim(), ticked = q.answers.some((a) => a.on);
+      if (q.typed?.trim()) return `Question ${i + 1} already has 8 answers, the most it can have.`;
+      if (text && !ticked) return `Question ${i + 1} needs at least one answer. Add one, or remove the question.`;
+      if (!text && ticked) return `Question ${i + 1} has answers but no question. Write it, or remove it.`;
+    }
+  };
 
-  const request = h("textarea", { rows: 3, placeholder: "I want to know why people in Brazil drop out when they buy pet insurance in our app" });
-  const planNote = h("p", { className: "soft", role: "status" }), planError = h("p", { className: "alert", role: "alert" });
+  const request = h("textarea", { rows: 2, "aria-label": "What do you want to find out?", placeholder: "I want to know why people in Brazil drop out when they buy pet insurance in our app" });
+  const planNote = h("p", { role: "status" }), planError = h("p", { className: "alert", role: "alert" });
   async function plan(text, button, apply) {
     const label = button.textContent;
     planError.textContent = ""; suggestError.textContent = "";
@@ -213,7 +295,7 @@ async function newStudy() {
     planButton.disabled = suggestButton.disabled = false; button.textContent = label;
   }
   const planButton = h("button", { type: "button", className: "main", onclick: () => {
-    if (!request.value.trim()) { planError.textContent = "Say what you want to find out first."; request.focus(); return; }
+    if (request.value.trim().length < 3) { planError.textContent = "Say what you want to find out first."; request.focus(); return; }
     plan(request.value, planButton, async (p) => {
       title.value = p.title; industry.value = p.industry; goal.value = p.goal; minAge.value = p.minAge; maxAge.value = p.maxAge; whoText.value = p.who;
       setQuestions(p.questions);
@@ -228,22 +310,44 @@ async function newStudy() {
   } }, "Suggest questions for this industry");
   const audience = () => ({ minAge: Number(minAge.value), maxAge: Number(maxAge.value), ...Object.fromEntries(Object.entries(picked).filter(([, s]) => s.size).map(([f, s]) => [f, [...s]])) });
 
-  const costText = h("div", { className: "cost" }), costNote = h("p", { className: "soft" });
+  const costText = h("div", { className: "cost" }), costNote = h("p", {});
   const error = h("p", { className: "alert", role: "alert" });
   const startButton = h("button", { className: "main", type: "submit" }, "Start study");
 
+  const between = (input, low, high) => input.value !== "" && Number.isInteger(Number(input.value)) && input.value >= low && input.value <= high;
+  const ageProblem = () => (!between(minAge, 18, 100) || !between(maxAge, 18, 100) ? "Enter both ages as whole numbers from 18 to 100."
+    : Number(minAge.value) > Number(maxAge.value) ? "\u201cYoungest\u201d cannot be older than \u201cOldest\u201d." : "");
+  const sizeProblem = () => (between(size, 1, 100) ? "" : "Enter how many people you want, from 1 to 100.");
+
+  let enough = true;
+  /** Fills in each finished stop and lists what is still missing on the ticket. */
+  function progress() {
+    const named = [title, goal, industry].every((i) => i.value.trim()), who = !ageProblem() && enough && !!countryName();
+    const done = { screens: shots.length >= 4, testing: named, people: who, matters: questions.length > 0 && !questionProblem(), answers: true };
+    for (const [key, on] of Object.entries(done)) form.querySelector(`[data-step=${key}]`)?.classList.toggle("done", on);
+    const missing = [shots.length < 4 && plural(4 - shots.length, "more screen"), !title.value.trim() && "a study name", !goal.value.trim() && "what the person is trying to do", !industry.value.trim() && "the industry", !who && "people who match"].filter(Boolean);
+    needs.textContent = missing.length ? `Still needed: ${listOf(missing)}.` : "Ready to start.";
+  }
+  const needs = h("p", { className: "needs" });
+
   function refresh() {
+    progress();
+    const using = connection(), name = CONNECTION_TEXT[using][0];
+    planWith.textContent = using === "demo" ? "Demo answers are on, so this fills in a canned example. " : `This uses your ${name}. `;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const mine = ++turn;
       try {
-        const a = hasData() ? await api("audience", { country: countryName(), audience: audience() }) : null;
+        const a = hasData() && !ageProblem() ? await api("audience", { country: countryName(), audience: audience() }) : null;
         if (mine !== turn) return;
-        if (!a) { matchText.textContent = ""; readButton.hidden = true; } else {
+        enough = !a || a.matches >= Number(size.value); progress();
+        if (!a) { matchText.textContent = ageProblem(); readButton.hidden = true; } else {
         matchText.textContent = a.matches ? `${plural(a.matches, "person matches", "people match")}: ${a.rural === null ? "" : `${percent(a.rural)} rural, `}${percent(a.women)} women, from ${number(a.regions)} ${a.regions === 1 ? "region" : "regions"}.${a.cannotRead > 0.02 ? ` ${percent(a.cannotRead)} cannot read, which most apps need.` : ""}` : "Nobody matches. Widen the audience.";
+        if (a.matches && !sizeProblem() && a.matches < Number(size.value)) matchText.textContent += ` You asked for ${size.value}. Widen the audience, or ask for fewer people.`;
         readButton.hidden = !(a.cannotRead > 0.02);
         }
-      } catch (e) { matchText.textContent = e.message; }
+      } catch (e) { if (mine !== turn) return; matchText.textContent = e.message; }
+      if (sizeProblem()) { costText.textContent = "No estimate yet"; costNote.textContent = sizeProblem(); return; }
       if (shots.length < 4) { costText.textContent = "No estimate yet"; costNote.textContent = "Add at least 4 screens to see the rough cost."; return; }
       try {
         const kind = connection();
@@ -252,7 +356,7 @@ async function newStudy() {
         if (!budgetEdited) budget.value = Math.max(1, Math.ceil(costUsd * 1.1));
         costText.textContent = kind === "demo" ? "Free" : `Up to ${money(costUsd)}`;
         costNote.textContent = kind === "demo" ? "No AI is used." : kind === "claude-code" || kind === "codex" ? "What this would cost at API prices. It comes out of your plan's allowance." : "A rough figure. You pay less when people stop early.";
-      } catch (e) { costText.textContent = "No estimate"; costNote.textContent = e.message; }
+      } catch (e) { if (mine !== turn) return; costText.textContent = "No estimate"; costNote.textContent = e.message; }
     }, 200);
   }
 
@@ -260,39 +364,53 @@ async function newStudy() {
     e.preventDefault();
     error.textContent = "";
     if (shots.length < 4) { error.textContent = `Add ${plural(4 - shots.length, "more screen")} to start.`; return; }
+    const blank = [[title, "Give the study a name."], [goal, "Say what the person is trying to do."], [industry, "Fill in the industry."]].find(([input]) => !input.value.trim());
+    if (blank) { error.textContent = blank[1]; blank[0].focus(); return; }
+    if (ageProblem()) { error.textContent = ageProblem(); minAge.focus(); return; }
+    questions.forEach(keepTyped); drawQuestions();
+    if (questionProblem()) { error.textContent = questionProblem(); return; }
     if (!countryName()) { error.textContent = "Say which country the people are from."; otherCountry.focus(); return; }
     startButton.disabled = true; startButton.textContent = "Starting";
     try {
       const screens = await Promise.all(shots.map(async (s) => ({ data: await base64(s.file), ...(s.note.trim() ? { note: s.note.trim() } : {}) })));
-      const { id } = await api("studies", { title: title.value.trim(), industry: industry.value.trim(), goal: goal.value.trim(), country: countryName(), ...(whoText.value.trim() ? { who: whoText.value.trim() } : {}), questions: chosenQuestions(), screens, audience: audience(), panel: Number(size.value), seed: Number(seed.value), model: model.value, connection: connection(), budgetUsd: Number(budget.value) });
+      const { id } = await api("studies", { title: title.value.trim(), industry: industry.value.trim(), goal: goal.value.trim(), country: countryName(), ...(whoText.value.trim() ? { who: whoText.value.trim() } : {}), questions: chosenQuestions(), screens, audience: audience(), panel: Number(size.value), seed: Number(seed.value || 1), model: model.value, connection: connection(), budgetUsd: Number(budget.value) });
+      dropDraft();
       location.hash = `#/study/${id}`;
     } catch (e2) { error.textContent = e2.message; startButton.disabled = false; startButton.textContent = "Start study"; }
   } });
+  const dropDraft = () => { clearTimeout(timer); shots.forEach((s) => URL.revokeObjectURL(s.url)); draft = null; };
+  const planWith = h("span", {});
   const field = (label, input, help) => h("label", { className: "field" }, label, input, help && h("small", {}, help));
-  form.append(
-    h("section", { className: "stack ask" }, h("h2", {}, "What do you want to find out?"), h("p", {}, "Say it in your own words, in any industry or country. The AI fills in the form, using your choice under \u201cWho answers?\u201d."),
-      h("label", { className: "wide" }, h("span", { className: "sr" }, "What do you want to find out?"), request), planButton, planNote, planError),
-    h("section", { className: "stack" }, h("h2", {}, "Screens"), h("p", {}, "Put them in the order people see them. They are sent to the AI you choose below, so remove personal data first."), drop, shotError, shotList),
-    h("section", { className: "stack" }, h("h2", {}, "What are you testing?"), field("Study name", title), field("What is the person trying to do?", goal), field("Industry", industry, "Each person gets their own history with it, good or bad.")),
-    h("section", { className: "stack" }, h("h2", {}, "Who should try it?"),
-      h("div", { className: "ages" }, field("Country", country), otherField),
-      h("div", { className: "ages" }, field("Youngest", minAge), field("Oldest", maxAge)),
-      h("label", { className: "field" }, "Anything else about them (optional)", whoText, h("small", {}, "Shapes the people the AI creates. It does not filter the population data.")),
-      filterBox, matchText, readButton, dataNote),
-    h("section", { className: "stack" }, h("h2", {}, "What matters in this industry?"),
-      h("p", {}, "Untick answers you don't want. People are spread evenly over the rest, so these are not real shares."),
-      questionList, h("div", { className: "row" }, suggestButton, addQuestion), suggestError),
-    h("section", { className: "stack" }, h("h2", {}, "Who answers?"), options.connections.map(({ id: value, ready }) => [value, ready, ...CONNECTION_TEXT[value]]).map(([value, ready, name, about, missing]) => h("label", { className: "radio" },
+  const whoAnswers = h("section", { className: "step done", "data-step": "answers" }, h("h2", {}, "Who answers?"), h("div", { className: "choose" }, options.connections.map(({ id: value, ready }) => [value, ready, ...CONNECTION_TEXT[value]]).map(([value, ready, name, about, missing]) => h("label", { className: `radio${ready ? "" : " off"}` },
       h("input", { type: "radio", name: "connection", value, checked: value === chosen, disabled: !ready, onchange: () => { drawModels(value); refresh(); } }),
       h("span", {}, h("strong", {}, name), h("br"), h("span", { className: "soft" }, ready ? about : missing))))));
-  const ticket = h("aside", { className: "ticket" }, h("h2", {}, "Before you start"), h("div", {}, costText, costNote),
-    field("People", size, "1 to 100"), field("Model", model), field("Stop at this cost (US$)", budget, "Finished work is kept if it stops."), field("Panel number", seed, "The same number picks the same people."), startButton, error);
+  const step = (key, name, ...content) => h("section", { className: "step", "data-step": key }, h("h2", {}, name), content);
+  form.append(
+    step("screens", "Add your screens", h("p", {}, "Put them in the order people see them. They are sent to the AI you choose below, so remove personal data first."), drop, exampleButton, shotError, shotList),
+    step("testing", "Say what you are testing", field("Study name", title), field("What is the person trying to do?", goal), field("Industry", industry, "Each person gets their own history with it, good or bad.")),
+    step("people", "Choose who tries it",
+      h("div", { className: "ages" }, field("Country", country), field("Youngest", minAge), field("Oldest", maxAge)), otherField,
+      h("label", { className: "field" }, "Anything else about them (optional)", whoText, h("small", {}, "Shapes the people the AI creates. It does not filter the population data.")),
+      filterBox, h("div", { className: "matches" }, matchText, readButton), dataNote),
+    step("matters", "Add what matters in this industry (optional)",
+      h("p", {}, "Untick answers you don't want. People are spread evenly over the rest, so these are not real shares."),
+      questionList, h("div", { className: "row" }, suggestButton, addQuestion), suggestError),
+    whoAnswers);
+  const ticket = h("aside", { className: "ticket" }, h("div", { className: "stub" }, h("h2", {}, "Your ticket"), costText, costNote),
+    h("div", { className: "fares" }, field("People", size, "1 to 100"), field("Model", model), field("Stop at this cost (US$)", budget, "Finished work is kept if it stops."),
+      h("details", {}, h("summary", {}, "More options"), field("Panel number", seed, "The same number picks the same people.")), needs, startButton, error));
   startButton.setAttribute("form", "setup"); form.id = "setup";
   for (const input of [size, budget, seed]) input.setAttribute("form", "setup");
   drawQuestions();
-  app.replaceChildren(h("h1", {}, "New study"), h("div", { className: "setup" }, form, ticket));
+  // Enter in a text box must not start a study, because that can cost money.
+  const setup = h("div", { className: "setup", onkeydown: (e) => { if (e.key === "Enter" && e.target.matches("input:not([type=file])")) e.preventDefault(); } }, form, ticket);
+  const clear = h("button", { type: "button", className: "plain", onclick: () => { if (confirm("Clear everything in this form?")) { dropDraft(); route(); } } }, "Clear the form");
   await changeCountry();
-  leave = () => { clearTimeout(timer); shots.forEach((s) => URL.revokeObjectURL(s.url)); };
+  form.addEventListener("input", progress);
+  const ask = board(h("h1", {}, "What do you want to find out?"), h("p", {}, "Say it in your own words, for any industry or country, and the AI fills in the form. Or fill it in yourself below."), request,
+    h("div", { className: "row" }, planButton, h("p", {}, planWith, h("button", { type: "button", className: "plain", onclick: () => { whoAnswers.scrollIntoView({ block: "center" }); form.querySelector("input[name=connection]:checked").focus({ preventScroll: true }); } }, "Change who answers"))), planNote, planError);
+  ask.classList.add("ask");
+  return { nodes: [ask, h("div", { className: "wrap body" }, setup, clear)], refresh, worthKeeping: () => shots.length > 0 };
 }
 const base64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -303,27 +421,35 @@ const base64 = (file) => new Promise((resolve, reject) => {
 
 // ---------- One study
 const STAGES = { people: "Creating the people", walk: "People are going through the screens", debate: "People are debating", report: "Writing up what they said" };
-async function study(id) {
-  let last = "", open = true, timer;
+async function study(id, current) {
+  let last = "", timer;
+  const open = current;
   const url = `studies/${encodeURIComponent(id)}`;
-  leave = () => { open = false; clearTimeout(timer); };
+  leave = () => clearTimeout(timer);
   async function update(given) {
     const data = given ?? await api(url);
-    if (!open) return;
+    if (!open()) return;
+    lost.remove();
     const text = JSON.stringify(data);
     if (text !== last) { last = text; draw(data); }
     clearTimeout(timer);
-    if (data.state === "running" || data.state === "stopping") timer = setTimeout(() => update().catch(failed), 1200);
+    if (data.state === "running" || data.state === "stopping") watch(1200);
   }
-  const failed = (error) => { if (open) app.prepend(h("p", { className: "alert", role: "alert" }, error.message)); };
+  /** Keeps trying, so the page catches up after Charcha was closed and started again. */
+  const watch = (ms) => { timer = setTimeout(() => update().catch((e) => { if (!open()) return; lost.textContent = `${e.message} This page will catch up by itself.`; app.querySelector(".body").prepend(lost); watch(2500); }), ms); };
+  const lost = h("p", { className: "alert", role: "alert" });
+  const failed = (error) => { if (open()) app.querySelector(".body").prepend(h("p", { className: "alert", role: "alert" }, error.message)); };
 
   function draw(s) {
     document.title = `${s.title}, Charcha`;
     const before = new Map([...app.querySelectorAll(".line .person")].map((el) => [el.dataset.p, el.getBoundingClientRect()]));
-    const focused = document.activeElement?.closest?.(".line .person")?.dataset.p;
+    const focused = document.activeElement?.closest?.(".line .person")?.dataset.p, kept = document.activeElement?.closest?.("[data-keep]")?.dataset.keep;
+    const opened = new Map([...app.querySelectorAll("details[data-keep]")].map((d) => [d.dataset.keep, d.open]));
     const scrolled = app.querySelector(".scroll")?.scrollLeft ?? 0;
     app.replaceChildren(...page(s));
     app.querySelector(".scroll").scrollLeft = scrolled;
+    for (const d of app.querySelectorAll("details[data-keep]")) if (opened.has(d.dataset.keep)) d.open = opened.get(d.dataset.keep);
+    if (kept) { const el = app.querySelector(`[data-keep="${kept}"]`); (el?.querySelector("summary") ?? el)?.focus({ preventScroll: true }); }
     if (focused) app.querySelector(`.line [data-p="${focused}"]`)?.focus({ preventScroll: true });
     if (before.size && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       for (const el of app.querySelectorAll(".line .person")) {
@@ -337,22 +463,22 @@ async function study(id) {
     const live = s.state === "running" || s.state === "stopping";
     const act = (path, body) => async (e) => { e.target.disabled = true; try { await update(await api(`${url}/${path}`, body?.() ?? {})); } catch (error) { failed(error); e.target.disabled = false; } };
     const limit = h("input", { type: "number", min: 0.5, step: 0.5, value: Math.max(s.budgetUsd ?? 10, Math.ceil(s.costUsd) + 5), style: "width:7rem", "aria-label": "New cost limit in US dollars" });
-    return [
-      h("section", { className: "stack" }, h("div", { className: "board" }, s.demo ? "Demo answers. They are canned and mean nothing." : "Simulated audience, not survey data"),
-        h("h1", {}, s.title), h("p", {}, s.goal),
-        h("dl", { className: "facts" }, [["Country", s.country], ["Industry", s.industry], ["People", s.planned], ["Model", (MODEL_NAMES[s.model] ?? s.model).split(",")[0]], ["AI tokens used", s.tokens ? number(s.tokens) : s.demo ? "0" : "Not recorded"], ["Cost at API prices", money(s.costUsd)], ...(s.budgetUsd ? [["Limit", money(s.budgetUsd)]] : [])].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
-        live && h("div", { className: "row" }, h("strong", { role: "status" }, s.state === "stopping" ? "Stopping after the answers already on their way" : STAGES[s.stage]), s.state === "running" && h("button", { onclick: act("stop") }, "Stop study")),
-        s.state === "incomplete" && h("div", { className: "stack" }, h("p", { className: "alert" }, s.error ?? "This study ended before it was finished."),
-          s.canResume && h("div", { className: "row" }, h("label", { className: "row" }, "Stop at US$", limit), h("button", { className: "main", onclick: act("resume", () => ({ budgetUsd: Number(limit.value) })) }, "Continue study")))),
+    const head = board(h("div", { className: "notice" }, s.demo ? "Demo answers. They are canned and mean nothing." : "Simulated audience, not survey data"),
+      h("h1", {}, s.title), h("p", { className: "goal" }, s.goal),
+      h("dl", { className: "facts" }, [["Country", s.country], ["Industry", s.industry], ["People", s.planned], ["Model", (MODEL_NAMES[s.model] ?? s.model).split(",")[0]], ["AI tokens used", s.tokens ? number(s.tokens) : s.demo ? "0" : "Not recorded"], ["Cost at API prices", money(s.costUsd)], ...(s.budgetUsd ? [["Limit", money(s.budgetUsd)]] : [])].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+      live && h("div", { className: "row status" }, h("strong", { role: "status" }, s.state === "stopping" ? "Stopping after the answers already on their way" : STAGES[s.stage]), s.state === "running" && h("button", { "data-keep": "stop", onclick: act("stop") }, "Stop study")),
+      s.state === "incomplete" && h("div", { className: "row status" }, h("strong", {}, s.error ?? "This study ended before it was finished."),
+        s.canResume && [h("label", { className: "row" }, "Stop at US$", limit), h("button", { className: "main", onclick: act("resume", () => ({ budgetUsd: Number(limit.value) })) }, "Continue study")]));
+    const asks = !live && s.summary?.askRealPeople.length > 0 && h("section", { className: "stack asks" }, h("h2", {}, "Ask real people"), h("p", {}, "The people here are invented. These questions are for real ones."), h("ul", {}, s.summary.askRealPeople.map((q) => h("li", {}, q))));
+    return [head, h("div", { className: "wrap body" }, [
       lineSection(s),
-      !live && s.summary && fixes(s),
+      !live && s.summary && h("div", { className: asks ? "pair" : "" }, fixes(s), asks),
       s.state === "done" && byAnswer(s),
       (s.debates.length > 0 || !live) && debates(s),
-      !live && s.summary?.askRealPeople.length > 0 && h("section", { className: "stack" }, h("h2", {}, "Ask real people"), h("p", {}, "The people here are invented. These questions are for real ones."), h("ul", {}, s.summary.askRealPeople.map((q) => h("li", {}, q)))),
-      s.state === "done" && compare(s, update),
       s.people.length > 0 && everyone(s),
+      s.state === "done" && compare(s, update),
       s.state === "done" && h("p", {}, h("a", { href: `/api/${url}/report.md`, target: "_blank" }, "Open the full text report")),
-    ].filter(Boolean);
+    ].filter(Boolean))];
   }
   await update();
 }
@@ -373,15 +499,18 @@ const marker = (s, label, kind = place(s, label).kind) => h("button", { classNam
 function lineSection(s) {
   const at = new Map(s.people.map((p) => [p.label, place(s, p.label)]));
   const here = (n) => s.people.filter((p) => at.get(p.label).screen === n);
+  const deciding = (n) => here(n).filter((p) => at.get(p.label).kind === "waiting").length;
   const losses = s.screens.map((x) => (x.answered ? x.stopped / x.answered : 0));
   const worst = Math.max(...losses, 0);
   const stopAt = (x, i) => h("li", { className: `stop${worst > 0 && losses[i] === worst ? " worst" : ""}` },
     h("button", { className: `shot${s.hasImages ? "" : " none"}`, onclick: () => showScreen(s, x.screen), "aria-label": `Open screen ${x.screen} and every decision made there` }, s.hasImages ? h("img", { src: `/api/studies/${encodeURIComponent(s.id)}/screens/${x.screen}`, alt: "" }) : h("span", {}, `Open screen ${x.screen}`)),
     h("div", { className: "track" }, h("span", { className: "mark" }, x.screen)),
-    h("div", {}, s.notes[i] && h("div", { className: "soft" }, s.notes[i]), x.answered ? h("div", {}, h("strong", {}, x.stopped ? `${x.stopped} of ${x.answered} stopped` : x.answered === 1 ? "1 went on" : `All ${x.answered} went on`)) : h("div", { className: "soft" }, ["running", "stopping"].includes(s.state) ? "Nobody here yet" : "Nobody got here"), x.noAnswer > 0 && h("div", { className: "soft" }, `${x.noAnswer} gave no answer`)),
+    h("div", {}, s.notes[i] && h("div", { className: "soft" }, s.notes[i]), x.answered ? h("div", {}, h("strong", {}, x.stopped ? `${x.stopped} of ${x.answered} stopped` : x.answered === 1 ? "1 went on" : `All ${x.answered} went on`)) : h("div", { className: "soft" }, deciding(x.screen) ? `${deciding(x.screen)} ${isLive(s) ? "deciding" : "had not decided"}` : isLive(s) ? "Nobody here yet" : "Nobody got here"), x.noAnswer > 0 && h("div", { className: "soft" }, `${x.noAnswer} gave no answer`)),
     h("div", { className: "people" }, here(x.screen).map((p) => marker(s, p.label, at.get(p.label).kind))));
   const end = here(s.screens.length + 1);
-  return h("section", { className: "stack" }, h("h2", {}, "Where people got off"),
+  const top = s.screens.filter((x, i) => worst > 0 && losses[i] === worst);
+  const heading = s.state !== "done" ? "Where people got off" : !top.length ? "Nobody got off" : top.length === 1 ? `${top[0].stopped} of ${top[0].answered} got off at screen ${top[0].screen}` : `Most got off at screens ${listOf(top.map((x) => x.screen))}`;
+  return h("section", { className: "stack result" }, h("h2", {}, heading),
     h("p", {}, "Each number is one person. Select a person to see what they decided at every screen and why, or a screen to see everyone's decision there."),
     h("div", { className: "key" }, [["on", "Finished"], ["off", "Stopped"], ["waiting", "Deciding"], ["lost", "No answer"]].map(([k, t]) => h("span", {}, h("i", { className: `person ${k}` }), t))),
     h("div", { className: "scroll", style: "width:100%" }, h("ol", { className: "line" }, s.screens.map(stopAt),
@@ -390,9 +519,9 @@ function lineSection(s) {
 
 function fixes(s) {
   const byId = new Map(s.walk.steps.map((x) => [x.commentId, x]));
-  return h("section", {}, h("h2", { style: "margin-bottom:1rem" }, "What to fix"), s.summary.findings.length ? h("ol", { className: "fixes" }, s.summary.findings.map((f) => h("li", {}, h("div", { className: "stack" },
+  return h("section", { className: "stack" }, h("h2", {}, "What to fix"), s.summary.findings.length ? h("ol", { className: "fixes" }, s.summary.findings.map((f, i) => h("li", {}, h("div", { className: "stack" },
     h("h3", {}, `Screen ${f.screen}: ${f.problem}`), h("p", {}, f.fix),
-    h("details", {}, h("summary", {}, `See the ${plural(f.commentIds.length, "comment")} behind this`), h("ul", { className: "quotes" }, f.commentIds.map((c) => quote(s, byId.get(c)))))))))
+    h("details", { "data-keep": `fix-${i}` }, h("summary", {}, `See the ${plural(f.commentIds.length, "comment")} behind this`), h("ul", { className: "quotes" }, f.commentIds.map((c) => quote(s, byId.get(c)))))))))
     : h("p", {}, "No problems were backed by comments."));
 }
 const extras = (step) => [step.confusing.length > 0 && h("p", { className: "soft" }, `Confusing: ${step.confusing.join("; ")}`), step.worries.length > 0 && h("p", { className: "soft" }, `Worried about: ${step.worries.join("; ")}`)];
@@ -407,7 +536,7 @@ function debates(s) {
     const side = (key, text) => h("div", {}, h("strong", {}, text), done && h("div", { className: "people" }, votes(d, key).map((l) => marker(s, l, "plain"))), done && h("span", { className: "soft" }, plural(votes(d, key).length, "person", "people"), " at the end"));
     return h("article", { className: "debate" }, h("h3", {}, `Screen ${d.screen}: ${d.question}`), h("div", { className: "sides" }, side("A", d.sideA), side("B", d.sideB)),
       done && h("p", {}, moved.length ? `${moved.length} of ${votes(d, "A").length + votes(d, "B").length + unsure.length} changed their mind: person ${listOf(moved.map((l) => Number(l.slice(1))))}.` : "Nobody changed their mind.", unsure.length ? ` ${plural(unsure.length, "person was", "people were")} unsure at the end.` : ""),
-      h("details", { open: !done }, h("summary", {}, "Read what they said"), h("ul", { className: "quotes" }, d.transcript.map((t) => h("li", {}, marker(s, t.label, "plain"), h("p", {}, t.says))))));
+      h("details", { open: !done, "data-keep": `debate-${d.screen}` }, h("summary", {}, "Read what they said"), h("ul", { className: "quotes" }, d.transcript.map((t) => h("li", {}, marker(s, t.label, "plain"), h("p", {}, t.says))))));
   }) : h("p", {}, "No debate took place. People did not clearly disagree, or too few reached the screen."));
 }
 
@@ -417,19 +546,20 @@ function compare(s, update) {
   const error = h("p", { className: "alert", role: "alert" });
   const bars = (i) => h("div", { className: "bars" }, [["", "Simulated", c.simulated[i]], ["real", "Real", c.real[i]]].map(([k, name, v]) => h("div", { className: `bar ${k}`, style: `width:${(v ?? 0) * 100}%`, title: `${name}: ${percent(v)} lost on screen ${i + 1}` })));
   const name = (w) => (w.length ? `screen ${listOf(w)}` : "no screen");
-  return h("section", { className: "stack" }, h("h2", {}, "Compare with real people"),
+  return h("section", {}, h("details", { className: "more", open: !!c, "data-keep": "compare" }, h("summary", {}, h("h2", {}, "Compare with real people")), h("div", { className: "stack" },
     h("p", {}, "Enter how many real people reached each screen. The simulated people never see these numbers."),
     c && h("p", {}, h("strong", {}, `Real people left most at ${name(c.worstReal)}. The simulation said ${name(c.worstSimulated)}.`)),
     c && h("div", { className: "key" }, h("span", {}, h("i", { className: "swatch" }), "Simulated"), h("span", {}, h("i", { className: "swatch real" }), "Real")),
     h("form", { className: "scroll", style: "width:100%", onsubmit: async (e) => {
       e.preventDefault();
+      error.textContent = "";
       const values = inputs.map((i) => Number(i.value));
       try { await update(await api(`studies/${encodeURIComponent(s.id)}/real`, { reached: values.slice(0, -1), finished: values.at(-1) })); } catch (err) { error.textContent = err.message; }
     } }, h("table", { className: "compare" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Screen"), h("th", { scope: "col" }, "Real people who reached it"), c && [h("th", { scope: "col" }, "Share lost here"), h("th", { scope: "col" }, "Simulated"), h("th", { scope: "col" }, "Real")])),
       h("tbody", {}, s.screens.map((x, i) => h("tr", {}, h("th", { scope: "row" }, x.screen), h("td", {}, inputs[i]), c && [h("td", {}, bars(i)), h("td", { className: "num" }, percent(c.simulated[i])), h("td", { className: "num" }, percent(c.real[i]))])),
         h("tr", {}, h("th", { scope: "row" }, "Finished"), h("td", {}, inputs.at(-1)), c && h("td", { colSpan: 3 })))),
-      h("button", { type: "submit", style: "margin-top:1rem" }, c ? "Update comparison" : "Compare")), error);
+      h("button", { type: "submit", style: "margin-top:1rem" }, c ? "Update comparison" : "Compare")), error)));
 }
 
 /** How many people stopped, for each answer to the study's own questions. */
@@ -454,8 +584,8 @@ function byAnswer(s) {
 }
 
 const sketch = (p) => `${p.age}, ${p.sex.toLowerCase()}, ${p.occupation === "No Occupation / Retired / Homemaker" ? "not in paid work" : p.occupation}, ${[p.district, p.state].filter(Boolean).join(", ")}`;
-const everyone = (s) => h("section", {}, h("h2", {}, "The people"), h("p", { style: "margin:.5rem 0 1rem" }, s.peopleSource),
-  h("details", {}, h("summary", {}, `Show all ${s.people.length}`), h("ul", { className: "quotes" }, s.people.map((p) => h("li", {}, marker(s, p.label), h("div", {}, h("strong", {}, sketch(p)), h("p", {}, p.personality)))))));
+const everyone = (s) => h("section", { className: "stack" }, h("h2", {}, "The people"), h("p", {}, s.peopleSource),
+  h("details", { className: "wide", "data-keep": "people" }, h("summary", {}, `Show all ${s.people.length}`), h("ul", { className: "quotes cast" }, s.people.map((p) => h("li", {}, marker(s, p.label), h("div", {}, h("strong", {}, sketch(p)), h("p", {}, p.personality)))))));
 
 // ---------- Side panel
 function show(title, ...content) {

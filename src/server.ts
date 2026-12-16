@@ -38,6 +38,10 @@ const FILES: Record<string, [string, string]> = {
   "/": ["ui/index.html", "text/html; charset=utf-8"],
   "/app.js": ["ui/app.js", "text/javascript; charset=utf-8"],
   "/style.css": ["ui/style.css", "text/css; charset=utf-8"],
+  "/icon.svg": ["logo/charcha-icon.svg", "image/svg+xml"],
+  "/logo.svg": ["logo/charcha-logo.svg", "image/svg+xml"],
+  "/train.webp": ["site/assets/train.webp", "image/webp"],
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`/example/${n}.png`, [`examples/demo-wallet/${n}.png`, "image/png"]])),
   ...Object.fromEntries([400, 600, 800].map((w) => [`/font-${w}.woff2`, [`${FONT}${w}-normal.woff2`, "font/woff2"]])),
 };
 const MAX_BODY = 60 * 1024 * 1024;
@@ -129,7 +133,7 @@ export function startServer(o: ServerOptions): Promise<Server> {
       try {
         const { id, title, industry, planned, state, createdAt, demo, screens } = view(d.name);
         const worst = worstScreens(simulatedLoss(screens));
-        return [{ id, title, industry, planned, state, createdAt, demo, worst: state === "done" ? worst : [] }];
+        return [{ id, title, industry, planned, state, createdAt, demo, worst: state === "done" ? worst : [], line: screens.map((s) => ({ answered: s.answered, stopped: s.stopped })) }];
       } catch { return []; } // Not a study folder.
     }).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
   }
