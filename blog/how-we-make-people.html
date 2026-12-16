@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How we make a simulated person | Charcha</title>
+<meta name="description" content="Facts from population data, a personality from the AI, and one rule: the person is created before anyone sees your screens.">
+<link rel="canonical" href="https://arunachalamkalimuthu.github.io/charcha/blog/how-we-make-people.html">
+<meta property="og:title" content="How we make a simulated person | Charcha">
+<meta property="og:description" content="Facts from population data, a personality from the AI, and one rule: the person is created before anyone sees your screens.">
+<meta property="og:url" content="https://arunachalamkalimuthu.github.io/charcha/blog/how-we-make-people.html">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://arunachalamkalimuthu.github.io/charcha/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/mukta-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body data-page="blog">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="name" href="../index.html"><img src="../assets/logo.svg" alt="Charcha" width="178" height="48"></a>
+  <nav aria-label="Main"><a data-for="use-cases" href="../use-cases.html">Use cases</a><a data-for="blog" href="../blog/index.html">Blog</a><a href="https://github.com/Arunachalamkalimuthu/charcha">GitHub</a></nav>
+</div></header>
+<main id="main" tabindex="-1">
+<article class="post"><header><h1>How we make a simulated person</h1><p class="date"><time datetime="2026-12-16">16 December 2026</time></p></header><img class="cover" src="../assets/parts.webp" alt="Paper cut-outs of a card, a pin, a jacket, shoes, a key, a phone and a bag, next to a finished paper person." width="1600" height="800"><p>Ask an AI to "act like a 23-year-old woman in Thane" and you tend to get a stereotype. Charcha builds a person in three steps to make that less likely.</p>
+<h2>1. Start with plain facts</h2>
+<p>Age, sex, education, job and place come from NVIDIA's Nemotron-Personas, a free set of synthetic people built to follow a country's statistics. One person in our first trial started like this:</p>
+<blockquote><p>23, female, currently married, lives in Thane, Maharashtra, finished higher secondary school, not in paid work, speaks Gujarati.</p></blockquote>
+<p>The original data also has written profiles with names. We leave those out, because a name can hint at religion or caste.</p>
+<h2>2. Add what matters in your industry</h2>
+<p>You choose a few questions, such as "Do they already have a policy?". Charcha spreads people evenly over the answers, so you hear from each group. Those groups are for comparing reasons. They are not real market shares.</p>
+<h2>3. Let the AI fill in the rest</h2>
+<p>The AI then invents a personality, habits, attitude to money, what earns their trust, and their past with your industry. For the person above, it wrote:</p>
+<blockquote><p>Her husband handles UPI payments from his phone, and she has watched him do it many times. She has never had her own account linked.</p></blockquote>
+<blockquote><p>She wants her own payment app so she doesn't have to ask her husband every time.</p></blockquote>
+<p>She was one of only two people who finished the sign-up. At the fee she hesitated, then carried on because her share was small.</p>
+<h2>The rule that matters most</h2>
+<p>The AI creates the people before it sees your screens. If it saw them first, it could invent someone who lost their ID card just because screen three asks for one.</p>
+<p>The people never see real drop-off numbers either. And during the test, each person sees one screen at a time, so nobody knows what comes next.</p>
+<h2>What this does not solve</h2>
+<p>All the personalities come from one AI model, so they share its habits and blind spots. We told it to vary people's patience, caution and confidence, and they still came out too alike in our first trial. Income and smartphone use are not in the data, so anything about money is invented.</p>
+<p>For countries without data, the AI invents even the basic facts. That is handy for trying ideas, but the mix of people will not match the real country.</p><footer class="more"><h2>More from the blog</h2><ul class="posts"><li><img src="../assets/gate.webp" alt="" width="1600" height="800" loading="lazy"><div><a href="../blog/ten-of-twelve.html">10 of 12 simulated people quit at the ID check</a><p>Our first real trial: what the people said, what the debate changed, and why we do not trust the number.</p></div></li><li><img src="../assets/audience.webp" alt="" width="1600" height="800" loading="lazy"><div><a href="../blog/when-not-to-use-it.html">When not to use simulated people</a><p>They are cheap, quick and never too busy to talk. They are also made up. Here is where we would not use them.</p></div></li></ul></footer></article>
+</main>
+<footer class="foot"><div class="wrap">
+  <p>Charcha is free and open source under the MIT licence. The people data is from NVIDIA Nemotron-Personas, CC BY 4.0. The illustrations were generated with Canva.</p>
+  <p>Every person here is simulated. Charcha is not a survey.</p>
+</div></footer>
+</body>
+</html>
