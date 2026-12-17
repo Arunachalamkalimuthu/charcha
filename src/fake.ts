@@ -22,12 +22,16 @@ export function fakeAnswer(id: string, prompt: string): unknown {
   }
   if (stage === "walk") {
     const stop = roll < (step === "S3" ? 0.4 : 0.08);
-    return { understanding: "It wants me to do the next step.", decision: stop ? "stop" : "continue", reason: stop ? "I do not see why this is needed." : "This looks normal.", confusing: stop ? ["Why this is asked"] : [], worries: [], confidence: "medium" };
+    return { understanding: "It wants me to do the next step.", decision: stop ? "stop" : "continue", tap: stop ? "nothing" : "The main button", reason: stop ? "I do not see why this is needed." : "This looks normal.", confusing: stop ? ["Why this is asked"] : [], worries: [], confidence: "medium" };
+  }
+  if (stage === "path") {
+    const wrong = (label: string) => createHash("sha256").update(id + label).digest()[0] / 256 < 0.1;
+    return { results: [...prompt.matchAll(/^(P\d+): /gm)].map(([, label]) => ({ label, leadsThere: !wrong(label) })) };
   }
   if (id === "debate/topics") return { topics: [{ screen: 2, question: "Should this screen explain more?", sideA: "Yes, explain more", sideB: "No, keep it short" }] };
   if (stage === "debate") return step.startsWith("round") ? { says: "Canned debate line." } : { position: roll < 0.5 ? "A" : "B", why: "Canned reason." };
   if (id === "plain-prompt") return { worstScreen: 2, findings: [{ screen: 2, problem: "Canned problem.", fix: "Canned fix." }] };
-  const stops = [...prompt.matchAll(/^\[(P\d+-S(\d+))\] screen \d+, stop/gm)];
+  const stops = [...prompt.matchAll(/^\[(P\d+-S(\d+))\] screen \d+, (?:stop|lost)/gm)];
   return {
     findings: stops.length ? [{ screen: Number(stops[0][2]), problem: "Canned problem.", fix: "Canned fix.", commentIds: stops.filter((s) => s[2] === stops[0][2]).map((s) => s[1]) }] : [],
     stopReasons: [...new Set(stops.map((s) => Number(s[2])))].map((screen) => ({ screen, reason: "canned reason" })),

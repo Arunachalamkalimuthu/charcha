@@ -4,10 +4,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { z } from "zod";
+import { Analytics, FunnelRequest, TOOLS } from "./analytics.js";
 import { MODELS } from "./budget.js";
 import { connect as connectReal, CONNECTIONS, isReady, modelsFor, type Connection as ConnectionName } from "./connections.js";
 import { RealData, realLoss, simulatedLoss, worstScreens } from "./compare.js";
 import { COUNTRIES, DEFAULT_COUNTRY, peopleSource, withData } from "./countries.js";
+import { Draft, Drafts, pluginCode, sameCode } from "./drafts.js";
+import { readFunnel } from "./funnel.js";
 import { FlowFile, imageTokens, loadFlow } from "./flow.js";
 import type { Transport } from "./llm.js";
 import { Audience, countValues, LIST_FILTERS, loadPersonas, matchAudience, type Persona } from "./personas.js";
@@ -24,7 +27,7 @@ const NewStudy = FlowFile.omit({ screens: true }).extend({
 });
 const Country = z.string().trim().min(1);
 const Plan = z.object({ request: z.string().trim().min(3).max(4000), model: z.enum(MODELS), connection: Connection });
-const Estimate = z.object({ panel: z.number().int().min(1).max(100), model: z.enum(MODELS), connection: Connection, images: z.array(z.tuple([z.number().positive(), z.number().positive()])).max(8) });
+const Estimate = z.object({ panel: z.number().int().min(1).max(100), model: z.enum(MODELS), connection: Connection, images: z.array(z.union([z.tuple([z.number().positive(), z.number().positive()]), z.object({ data: z.string() })])).max(8) });
 /** Settings kept beside a study. `error` is set when it ended early. */
 const Settings = z.object({ connection: Connection, budgetUsd: Budget, createdAt: z.string(), error: z.string().optional() });
 type Settings = z.infer<typeof Settings>;
@@ -46,12 +49,15 @@ const FILES: Record<string, [string, string]> = {
 };
 const MAX_BODY = 60 * 1024 * 1024;
 
-export interface ServerOptions { port: number; runsDir: string; /** Replaces the real connections in tests. */ connect?: (c: ConnectionName) => Transport }
+export interface ServerOptions { port: number; runsDir: string; /** Replaces the real connections in tests. */ connect?: (c: ConnectionName) => Transport; analytics?: Analytics }
 
 export function startServer(o: ServerOptions): Promise<Server> {
   const running = new Map<string, Running>();
   const connect = o.connect ?? ((c: ConnectionName) => (c === "demo" ? slowDemo() : connectReal(c)));
   mkdirSync(o.runsDir, { recursive: true });
+  const drafts = new Drafts(), code = pluginCode(o.runsDir), analytics = o.analytics ?? new Analytics();
+  const tool = (name: string) => check(z.enum(TOOLS), name);
+  const tried = async <T>(work: Promise<T>) => { try { return await work; } catch (error) { throw new HttpError(400, (error as Error).message); } };
 
   const folder = (id: string) => {
     if (!/^[a-z0-9-]{1,80}$/i.test(id) || !existsSync(join(o.runsDir, id))) throw new HttpError(404, "This study does not exist.");
@@ -151,6 +157,13 @@ export function startServer(o: ServerOptions): Promise<Server> {
           connections: CONNECTIONS.map((id) => ({ id, ready: isReady(id), models: modelsFor(id) })),
         });
       }
+      if (resource === "connect") return send({ code, folder: fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, ""), tools: TOOLS.map((id) => ({ id, missing: analytics.missing(id) })) });
+      if (resource === "analytics" && id) return send(await tried(analytics.list(tool(id))));
+      if (resource === "drafts" && id) {
+        const draft = drafts.get(id);
+        if (!draft) throw new HttpError(404, "These screens are no longer here. Send them from Figma again.");
+        return send(draft);
+      }
       if (resource === "studies" && !id) return send(list());
       if (resource === "studies" && !action) return send(view(id));
       if (action === "screens" && /^[1-8]$/.test(extra ?? "")) return sendFile(res, join(folder(id), `${extra}.png`), "image/png");
@@ -175,7 +188,18 @@ export function startServer(o: ServerOptions): Promise<Server> {
       }
       if (resource === "estimate") {
         const e = check(Estimate, body);
-        return send({ costUsd: estimateCost({ panel: e.panel, model: e.model, imageTokens: e.images.map(([w, h]) => imageTokens(w, h)), connection: e.connection }) });
+        const sizes = await Promise.all(e.images.map(async (i): Promise<[number, number]> => (Array.isArray(i) ? i : sizeOf(i.data))));
+        return send({ costUsd: estimateCost({ panel: e.panel, model: e.model, imageTokens: sizes.map(([w, h]) => imageTokens(w, h)), connection: e.connection }) });
+      }
+      if (resource === "drafts") {
+        const draft = check(Draft, body);
+        for (const data of draft.screens) await sizeOf(data);
+        return send({ id: drafts.add(draft) });
+      }
+      if (resource === "analytics" && id) return send(await tried(analytics.read(tool(id), check(FunnelRequest, body))));
+      if (resource === "funnel") {
+        const { text } = check(z.object({ text: z.string().max(200_000) }), body);
+        try { return send(readFunnel(text)); } catch (error) { throw new HttpError(400, (error as Error).message); }
       }
       if (resource === "studies" && !id) return send(await create(body));
       if (action === "stop") { folder(id); running.get(id)?.stop.abort(); return send(view(id)); }
@@ -207,7 +231,20 @@ export function startServer(o: ServerOptions): Promise<Server> {
     const allowed = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "");
     const origin = req.headers.origin;
     const sameOrigin = !origin || origin === `http://${req.headers.host}`;
-    (allowed && sameOrigin ? route(req, res) : Promise.reject(new HttpError(403, "Open this page from localhost."))).catch((error) => {
+    // The Figma plugin may do one thing only: hand over screens, with the code.
+    const figma = origin === "null" && req.url === "/api/drafts";
+    if (allowed && figma) {
+      res.setHeader("access-control-allow-origin", "*");
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, { "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type, x-charcha-code", "access-control-allow-private-network": "true" }).end();
+        return;
+      }
+    }
+    if (allowed && figma && !sameCode(req.headers["x-charcha-code"], code)) {
+      res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: "The code is not right. Copy it from the Connect page in Charcha." }));
+      return;
+    }
+    (allowed && (sameOrigin || figma) ? route(req, res) : Promise.reject(new HttpError(403, "Open this page from localhost."))).catch((error) => {
       const status = error instanceof HttpError ? error.status : 500;
       if (status === 500) console.error(error);
       if (!res.headersSent) res.writeHead(status, { "content-type": "application/json" });
@@ -226,6 +263,11 @@ function slowDemo(): Transport {
   const slow: Transport = async (params, id) => { await new Promise((r) => setTimeout(r, 150 + Math.random() * 450)); return answer(params, id); };
   slow.canned = true;
   return slow;
+}
+
+async function sizeOf(data: string): Promise<[number, number]> {
+  try { const { width, height } = await sharp(Buffer.from(data, "base64")).metadata(); return [width!, height!]; }
+  catch { throw new HttpError(400, "One of the screens is not an image this tool can read. Use PNG, JPEG or WebP."); }
 }
 
 function check<T>(schema: z.ZodType<T>, body: unknown): T {

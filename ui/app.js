@@ -51,10 +51,11 @@ async function route() {
   if (panel.open) panel.close();
   const [, page, id] = location.hash.split("/");
   for (const a of document.querySelectorAll(".top nav a")) {
-    if (a.hash === (page === "new" ? "#/new" : page ? "" : "#/")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (a.hash === (page === "new" || page === "connect" ? `#/${page}` : page ? "" : "#/")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   try {
-    if (page === "new") await newStudy(current);
+    if (page === "new") await newStudy(current, id);
+    else if (page === "connect") await connect(current);
     else if (page === "study" && id) await study(decodeURIComponent(id), current);
     else await studies(current);
   } catch (error) { if (current()) app.replaceChildren(board(h("h1", {}, "This page could not open")), h("div", { className: "wrap body" }, h("p", { className: "alert" }, error.message))); }
@@ -115,12 +116,50 @@ function mini(s) {
 }
 
 // ---------- New study
+// ---------- Connect
+const TOOL_NAMES = { mixpanel: "Mixpanel", amplitude: "Amplitude", posthog: "PostHog", "google-analytics": "Google Analytics" };
+const TOOL_HELP = {
+  mixpanel: "Make a service account in your organization's settings. For a project in Europe or India, also set MIXPANEL_REGION to eu or in.",
+  amplitude: "Both keys are in the project's settings. For a project in Europe, also set AMPLITUDE_REGION to eu.",
+  posthog: "Make a personal API key that may read queries. For Europe or your own server, also set POSTHOG_HOST, such as https://eu.posthog.com",
+  "google-analytics": "Make a service account in Google Cloud, let it view the property, and turn on the Google Analytics Data API. The first value is the path to its key file.",
+};
+async function connect(current) {
+  const { code, folder, tools } = await api("connect");
+  if (!current()) return;
+  document.title = "Connect, Charcha";
+  const copy = (text, name) => { const b = h("button", { type: "button", "aria-label": `Copy ${name}`, onclick: async () => { try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Select it and copy"; } setTimeout(() => { b.textContent = "Copy"; }, 2000); } }, "Copy"); return b; };
+  const line = (text, name) => h("div", { className: "copy" }, h("code", {}, text), copy(text, name));
+  const quoted = /^[\w./-]+$/.test(folder) ? folder : `"${folder}"`;
+  app.replaceChildren(board(h("h1", {}, "Connect Charcha to your tools"), h("p", {}, "Bring screens in from Figma, real numbers from your analytics, and ask for studies from Claude or Codex.")),
+    h("div", { className: "wrap body stack connect" },
+      h("section", { className: "stack" }, h("h2", {}, "Figma"), h("p", {}, "Select the screens of a flow in Figma and send them straight into a new study."),
+        h("ol", { className: "stack" },
+          h("li", {}, "In the Figma desktop app, open the menu and choose Plugins, Development, Import plugin from manifest. Pick this file:", line(`${folder}/integrations/figma/manifest.json`, "the path of the Figma plugin")),
+          h("li", {}, "Select 4 to 8 screens, run the Charcha plugin and paste this code the first time:", line(code, "your code")),
+          h("li", {}, "Press Send to Charcha. A new study opens here with the screens in order.")),
+        h("p", { className: "soft" }, "The code stops other websites from sending screens here. Keep it to yourself. If you use Figma in Chrome, allow it to reach apps on this device when Chrome asks.")),
+      h("section", { className: "stack" }, h("h2", {}, "Analytics"), h("p", {}, "Compare a study with a real funnel. Put these values in a file named .env in the Charcha folder, then start Charcha again. This page never asks for a key. For any other tool, paste its table in the study."),
+        h("ul", { className: "tools" }, tools.map((t) => h("li", {}, h("h3", {}, TOOL_NAMES[t.id]), t.missing.length
+          ? [h("p", {}, "Not connected. Still needed:"), h("ul", {}, t.missing.map((k) => h("li", {}, h("code", {}, k)))), h("p", { className: "soft" }, TOOL_HELP[t.id])]
+          : h("p", {}, h("strong", {}, "Keys are set."), " Choose it in a finished study, under Compare with real people."))))),
+      h("section", { className: "stack" }, h("h2", {}, "Claude Code"), h("p", {}, "Run these two lines once. Then ask Claude: test these screens with Charcha."),
+        line(`claude plugin marketplace add ${quoted}`, "the first Claude line"), line("claude plugin install charcha@charcha", "the second Claude line")),
+      h("section", { className: "stack" }, h("h2", {}, "Codex"), h("p", {}, "Run these two lines once. Then ask Codex: test these screens with Charcha."),
+        line(`codex plugin marketplace add ${quoted}`, "the first Codex line"), line("codex plugin add charcha@charcha", "the second Codex line"),
+        h("p", { className: "soft" }, "Claude and Codex use the Charcha that is running here, so keep it open."))));
+}
+
 const FILTER_NAMES = { zones: "City or village", sex: "Sex", education: "Education", states: "Region", languages: "Language" };
 const OTHER = "Another country";
 let draft = null; // The form being filled in, kept while the researcher looks at other pages.
 addEventListener("beforeunload", (e) => { if (draft?.worthKeeping()) e.preventDefault(); });
-async function newStudy(current) {
+async function newStudy(current, sent) {
   draft ??= await buildForm();
+  if (sent) {
+    await draft.receive(sent);
+    history.replaceState(null, "", "#/new"); // Going back or forward must not bring the screens in again.
+  }
   if (!current()) return;
   document.title = "New study, Charcha";
   app.replaceChildren(...draft.nodes);
@@ -162,6 +201,19 @@ async function buildForm() {
         h("button", { type: "button", disabled: i === shots.length - 1, "aria-label": `Move screen ${i + 1} later`, onclick: () => move(i, i + 1) }, "→"),
         h("button", { type: "button", "aria-label": `Remove screen ${i + 1}`, onclick: () => { URL.revokeObjectURL(s.url); shots.splice(i, 1); drawShots(); refresh(); } }, "Remove")))));
   }
+  /** Screens sent from Figma take the place of any already here. The rest of the form stays. */
+  async function receive(id) {
+    let sent;
+    try { sent = await api(`drafts/${encodeURIComponent(id)}`); } catch (e) { shotError.textContent = e.message; return; }
+    const files = sent.screens.map((data, i) => new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], `Screen ${i + 1}`));
+    const had = shots.length > 0;
+    for (const s of shots.splice(0)) URL.revokeObjectURL(s.url);
+    await add(files);
+    if (sent.title && !title.value.trim()) title.value = sent.title;
+    shotNews.textContent = `${plural(shots.length, "screen")} came in from Figma${had ? ", in place of the ones that were here" : ""}.`;
+    refresh();
+  }
+  const shotNews = h("p", { role: "status" });
   const exampleButton = h("button", { type: "button", className: "plain", onclick: async () => {
     exampleButton.disabled = true; shotError.textContent = "";
     try {
@@ -386,7 +438,7 @@ async function buildForm() {
       h("span", {}, h("strong", {}, name), h("br"), h("span", { className: "soft" }, ready ? about : missing))))));
   const step = (key, name, ...content) => h("section", { className: "step", "data-step": key }, h("h2", {}, name), content);
   form.append(
-    step("screens", "Add your screens", h("p", {}, "Put them in the order people see them. They are sent to the AI you choose below, so remove personal data first."), drop, exampleButton, shotError, shotList),
+    step("screens", "Add your screens", h("p", {}, "Put them in the order people see them. They are sent to the AI you choose below, so remove personal data first."), drop, exampleButton, shotNews, shotError, shotList),
     step("testing", "Say what you are testing", field("Study name", title), field("What is the person trying to do?", goal), field("Industry", industry, "Each person gets their own history with it, good or bad.")),
     step("people", "Choose who tries it",
       h("div", { className: "ages" }, field("Country", country), field("Youngest", minAge), field("Oldest", maxAge)), otherField,
@@ -410,7 +462,7 @@ async function buildForm() {
   const ask = board(h("h1", {}, "What do you want to find out?"), h("p", {}, "Say it in your own words, for any industry or country, and the AI fills in the form. Or fill it in yourself below."), request,
     h("div", { className: "row" }, planButton, h("p", {}, planWith, h("button", { type: "button", className: "plain", onclick: () => { whoAnswers.scrollIntoView({ block: "center" }); form.querySelector("input[name=connection]:checked").focus({ preventScroll: true }); } }, "Change who answers"))), planNote, planError);
   ask.classList.add("ask");
-  return { nodes: [ask, h("div", { className: "wrap body" }, setup, clear)], refresh, worthKeeping: () => shots.length > 0 };
+  return { nodes: [ask, h("div", { className: "wrap body" }, setup, clear)], refresh, receive, worthKeeping: () => shots.length > 0 };
 }
 const base64 = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -488,11 +540,11 @@ function place(s, label) {
   const lost = s.walk.noAnswer.find((n) => n.label === label);
   if (lost) return { screen: lost.screen, kind: "lost" };
   const steps = s.walk.steps.filter((x) => x.label === label);
-  const stop = steps.find((x) => x.decision === "stop");
-  if (stop) return { screen: stop.screen, kind: "off" };
+  const left = steps.find((x) => x.decision !== "continue");
+  if (left) return { screen: left.screen, kind: left.decision === "lost" ? "astray" : "off" };
   return steps.length === s.screens.length ? { screen: s.screens.length + 1, kind: "on" } : { screen: steps.length + 1, kind: "waiting" };
 }
-const KIND_TEXT = { on: "finished", off: "stopped here", lost: "no answer", waiting: "deciding", plain: "" };
+const KIND_TEXT = { on: "finished", off: "gave up here", astray: "got lost here", lost: "no answer", waiting: "deciding", plain: "" };
 const who = (label, kind) => [`Person ${Number(label.slice(1))}`, KIND_TEXT[kind]].filter(Boolean).join(", ");
 const marker = (s, label, kind = place(s, label).kind) => h("button", { className: `person ${kind}`, "data-p": label, "aria-label": who(label, kind), title: who(label, kind), onclick: () => showPerson(s, label) }, String(Number(label.slice(1))));
 
@@ -502,17 +554,20 @@ function lineSection(s) {
   const deciding = (n) => here(n).filter((p) => at.get(p.label).kind === "waiting").length;
   const losses = s.screens.map((x) => (x.answered ? x.stopped / x.answered : 0));
   const worst = Math.max(...losses, 0);
+  const sameNote = s.notes.length > 1 && s.notes.every((n) => n && n === s.notes[0]) && s.notes[0];
   const stopAt = (x, i) => h("li", { className: `stop${worst > 0 && losses[i] === worst ? " worst" : ""}` },
     h("button", { className: `shot${s.hasImages ? "" : " none"}`, onclick: () => showScreen(s, x.screen), "aria-label": `Open screen ${x.screen} and every decision made there` }, s.hasImages ? h("img", { src: `/api/studies/${encodeURIComponent(s.id)}/screens/${x.screen}`, alt: "" }) : h("span", {}, `Open screen ${x.screen}`)),
     h("div", { className: "track" }, h("span", { className: "mark" }, x.screen)),
-    h("div", {}, s.notes[i] && h("div", { className: "soft" }, s.notes[i]), x.answered ? h("div", {}, h("strong", {}, x.stopped ? `${x.stopped} of ${x.answered} stopped` : x.answered === 1 ? "1 went on" : `All ${x.answered} went on`)) : h("div", { className: "soft" }, deciding(x.screen) ? `${deciding(x.screen)} ${isLive(s) ? "deciding" : "had not decided"}` : isLive(s) ? "Nobody here yet" : "Nobody got here"), x.noAnswer > 0 && h("div", { className: "soft" }, `${x.noAnswer} gave no answer`)),
+    h("div", {}, !sameNote && s.notes[i] && h("div", { className: "soft" }, s.notes[i]), x.answered ? h("div", {}, h("strong", {}, x.stopped ? `${x.stopped} of ${x.answered} got off` : x.answered === 1 ? "1 went on" : `All ${x.answered} went on`), x.lost > 0 && h("div", {}, x.lost === x.stopped ? (x.lost === 1 ? "Got lost" : "All got lost") : `${x.lost} got lost, ${x.stopped - x.lost} gave up`), x.recovered > 0 && h("div", { className: "soft" }, `${x.recovered} tapped the wrong thing first`)) : h("div", { className: "soft" }, deciding(x.screen) ? `${deciding(x.screen)} ${isLive(s) ? "deciding" : "had not decided"}` : isLive(s) ? "Nobody here yet" : "Nobody got here"), x.noAnswer > 0 && h("div", { className: "soft" }, `${x.noAnswer} gave no answer`)),
     h("div", { className: "people" }, here(x.screen).map((p) => marker(s, p.label, at.get(p.label).kind))));
   const end = here(s.screens.length + 1);
   const top = s.screens.filter((x, i) => worst > 0 && losses[i] === worst);
   const heading = s.state !== "done" ? "Where people got off" : !top.length ? "Nobody got off" : top.length === 1 ? `${top[0].stopped} of ${top[0].answered} got off at screen ${top[0].screen}` : `Most got off at screens ${listOf(top.map((x) => x.screen))}`;
   return h("section", { className: "stack result" }, h("h2", {}, heading),
-    h("p", {}, "Each number is one person. Select a person to see what they decided at every screen and why, or a screen to see everyone's decision there."),
-    h("div", { className: "key" }, [["on", "Finished"], ["off", "Stopped"], ["waiting", "Deciding"], ["lost", "No answer"]].map(([k, t]) => h("span", {}, h("i", { className: `person ${k}` }), t))),
+    h("p", {}, "Each number is one person. Select a person to see what they decided at every screen and why, or a screen to see everyone's decision there. Someone who taps the wrong thing twice got lost."),
+    sameNote && h("p", { className: "soft" }, `Told to everyone: ${sameNote}`),
+    s.walk.unchecked?.length > 0 && h("p", { className: "alert" }, `Taps could not be checked on screen ${listOf(s.walk.unchecked)}, so people may have got lost there without being counted.`),
+    h("div", { className: "key" }, [["on", "Finished"], ["off", "Gave up"], ["astray", "Got lost"], ["waiting", "Deciding"], ["lost", "No answer"]].map(([k, t]) => h("span", {}, h("i", { className: `person ${k}` }), t))),
     h("div", { className: "scroll", style: "width:100%" }, h("ol", { className: "line" }, s.screens.map(stopAt),
       h("li", { className: "stop" }, h("div", { className: "end-note" }, "Finished"), h("div", { className: "track" }, h("span", { className: "mark" })), h("strong", {}, plural(end.length, "person", "people")), h("div", { className: "people" }, end.map((p) => marker(s, p.label, "on")))))));
 }
@@ -524,8 +579,9 @@ function fixes(s) {
     h("details", { "data-keep": `fix-${i}` }, h("summary", {}, `See the ${plural(f.commentIds.length, "comment")} behind this`), h("ul", { className: "quotes" }, f.commentIds.map((c) => quote(s, byId.get(c)))))))))
     : h("p", {}, "No problems were backed by comments."));
 }
-const extras = (step) => [step.confusing.length > 0 && h("p", { className: "soft" }, `Confusing: ${step.confusing.join("; ")}`), step.worries.length > 0 && h("p", { className: "soft" }, `Worried about: ${step.worries.join("; ")}`)];
-const quote = (s, step) => h("li", {}, marker(s, step.label, step.decision === "stop" ? "off" : "plain"), h("div", {}, h("p", {}, step.reason), extras(step)));
+const OFF = { stop: "off", lost: "astray" };
+const extras = (step) => [step.triedFirst && h("p", {}, h("strong", {}, "Tapped first, the wrong way: "), step.triedFirst), step.tap && step.decision !== "stop" && h("p", {}, h("strong", {}, step.decision === "lost" ? "Then tapped, also the wrong way: " : step.triedFirst ? "Then tapped: " : "Tapped: "), step.tap), step.confusing.length > 0 && h("p", { className: "soft" }, `Confusing: ${step.confusing.join("; ")}`), step.worries.length > 0 && h("p", { className: "soft" }, `Worried about: ${step.worries.join("; ")}`)];
+const quote = (s, step) => h("li", {}, marker(s, step.label, OFF[step.decision] ?? "plain"), h("div", {}, h("p", {}, step.reason), extras(step)));
 
 const byNumber = (a, b) => a.slice(1) - b.slice(1);
 const votes = (d, side) => Object.keys(d.after).filter((l) => d.after[l] === side && d.before[l]).sort(byNumber);
@@ -544,10 +600,76 @@ function compare(s, update) {
   const c = s.comparison;
   const inputs = [...s.screens.map((x, i) => h("input", { type: "number", min: 0, step: 1, required: true, value: c?.reached[i] ?? "", "aria-label": `Real people who reached screen ${x.screen}` })), h("input", { type: "number", min: 0, step: 1, required: true, value: c?.finished ?? "", "aria-label": "Real people who finished" })];
   const error = h("p", { className: "alert", role: "alert" });
+  // A funnel copied or downloaded from an analytics tool, which every tool allows.
+  const paste = h("textarea", { rows: 4, placeholder: "Step\tUsers\nOpen app\t1200\nEnter code\t910", oninput: () => read(paste.value) });
+  const said = h("p", { role: "status" }), matches = h("div", { className: "step-picks" });
+  let asked = 0;
+  const read = async (text) => {
+    const turn = ++asked;
+    if (!text.trim()) { said.textContent = ""; matches.replaceChildren(); return; }
+    let found;
+    try { found = await api("funnel", { text }); } catch (err) { if (turn === asked) { said.textContent = err.message; matches.replaceChildren(); } return; }
+    if (turn === asked) match(found);
+  };
+  const match = ({ steps, column }) => {
+    const exact = steps.length === inputs.length;
+    said.textContent = `Found ${steps.length} steps${column ? `, using the numbers under “${column}”` : ""}. ${exact ? "Check that each one is next to the right screen." : `This study has ${s.screens.length} screens and a finish, so choose the step for each.`}`;
+    const label = (i) => (i < s.screens.length ? `Reached screen ${s.screens[i].screen}` : "Finished");
+    matches.replaceChildren(...inputs.map((input, i) => {
+      const pick = h("select", { "aria-label": label(i), onchange: () => { input.value = pick.value === "" ? "" : steps[pick.value].count; } }, h("option", { value: "" }, "Choose a step"), steps.map((x, k) => h("option", { value: k }, `${x.name} (${x.count.toLocaleString("en")})`)));
+      pick.value = exact ? String(i) : "";
+      input.value = exact ? steps[i].count : "";
+      return h("label", {}, label(i), pick);
+    }));
+  };
+  // Or read straight from the tool, with keys set on this computer.
+  const day = (back) => { const d = new Date(Date.now() - back * 86_400_000); return new Date(d - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
+  const from = h("input", { type: "date", value: day(30) }), to = h("input", { type: "date", value: day(1) });
+  const saved = h("select", {}), chart = h("input", { placeholder: "https://app.amplitude.com/analytics/…/chart/abc123" }), events = h("textarea", { rows: 4, placeholder: "app_open\nsign_up\nfirst_payment" });
+  const direct = h("div", { className: "stack", hidden: true }), byHand = h("div", { className: "stack" });
+  const source = h("select", { onchange: () => choose() }, h("option", { value: "" }, "Paste a table or add a file"), Object.entries(TOOL_NAMES).map(([id, name]) => h("option", { value: id }, name)));
+  async function choose() {
+    const id = source.value, turn = ++asked, name = TOOL_NAMES[id], now = () => turn === asked;
+    byHand.hidden = !!id; direct.hidden = !id; said.textContent = ""; matches.replaceChildren(); direct.replaceChildren();
+    if (!id) { read(paste.value); return; }
+    try {
+      const { missing } = (await api("connect")).tools.find((t) => t.id === id);
+      if (!now()) return;
+      if (missing.length) { direct.replaceChildren(h("p", {}, `${name} is not connected yet. `, h("a", { href: "#/connect" }, "See how to connect it"), ".")); return; }
+      if (id === "mixpanel") {
+        said.textContent = "Getting your funnels";
+        const list = await api("analytics/mixpanel");
+        if (!now()) return;
+        said.textContent = list.length ? "" : "This Mixpanel project has no saved funnels.";
+        if (!list.length) return;
+        saved.replaceChildren(...list.map((f) => h("option", { value: f.id }, f.name)));
+      }
+    } catch (e) { if (now()) said.textContent = e.message; return; }
+    const get = h("button", { type: "button", onclick: async () => {
+      const mine = ++asked;
+      get.disabled = true; matches.replaceChildren(); said.textContent = `Reading from ${name}`;
+      try {
+        const found = await api(`analytics/${id}`, { from: from.value, to: to.value, ...(id === "mixpanel" ? { funnel: saved.value } : id === "amplitude" ? { funnel: chart.value } : { events: events.value.split("\n").map((x) => x.trim()).filter(Boolean) }) });
+        if (mine === asked) match(found);
+      } catch (e) { if (mine === asked) said.textContent = e.message; }
+      get.disabled = false;
+    } }, "Get the numbers");
+    direct.replaceChildren(
+      id === "mixpanel" ? h("label", {}, "Funnel", saved) : id === "amplitude" ? h("label", {}, "Link to the funnel chart", chart) : h("label", {}, "Event names, one per line, in order", events),
+      id === "amplitude" ? h("p", {}, "Uses the dates set on the chart.") : h("div", { className: "dates" }, h("label", {}, "From", from), h("label", {}, "To", to)), get);
+  }
+  const load = async (file) => { if (file) { paste.value = await file.text(); await read(paste.value); } };
+  const file = h("input", { type: "file", accept: ".csv,.tsv,.txt,text/csv", "aria-label": "Funnel file", onchange: () => load(file.files[0]) });
+  const funnel = h("div", { className: "stack funnel", ondragover: (e) => e.preventDefault(), ondrop: (e) => { if (e.dataTransfer.files[0]) { e.preventDefault(); load(e.dataTransfer.files[0]); } } },
+    h("h3", {}, "Bring in a funnel from your analytics tool"),
+    h("p", {}, "The numbers are read on this computer and not sent to an AI."),
+    h("label", {}, "Where is the funnel?", source), direct, byHand, said, matches);
+  byHand.append(h("p", {}, "Copy the funnel's table and paste it here, or add the CSV file you downloaded. This works with any tool."), h("label", {}, "Funnel table", paste), file);
   const bars = (i) => h("div", { className: "bars" }, [["", "Simulated", c.simulated[i]], ["real", "Real", c.real[i]]].map(([k, name, v]) => h("div", { className: `bar ${k}`, style: `width:${(v ?? 0) * 100}%`, title: `${name}: ${percent(v)} lost on screen ${i + 1}` })));
   const name = (w) => (w.length ? `screen ${listOf(w)}` : "no screen");
   return h("section", {}, h("details", { className: "more", open: !!c, "data-keep": "compare" }, h("summary", {}, h("h2", {}, "Compare with real people")), h("div", { className: "stack" },
-    h("p", {}, "Enter how many real people reached each screen. The simulated people never see these numbers."),
+    h("p", {}, "See if real people leave where the simulated ones did. The simulated people never see these numbers."),
+    funnel, h("h3", {}, "Check or type the numbers"),
     c && h("p", {}, h("strong", {}, `Real people left most at ${name(c.worstReal)}. The simulation said ${name(c.worstSimulated)}.`)),
     c && h("div", { className: "key" }, h("span", {}, h("i", { className: "swatch" }), "Simulated"), h("span", {}, h("i", { className: "swatch real" }), "Real")),
     h("form", { className: "scroll", style: "width:100%", onsubmit: async (e) => {
@@ -572,13 +694,13 @@ function byAnswer(s) {
       const given = p.answers.find((a) => a.question === question)?.answer;
       const kind = place(s, p.label).kind;
       const row = answers.get(given) ?? { stopped: 0, all: 0 };
-      if (kind === "on" || kind === "off") { row.all++; if (kind === "off") row.stopped++; }
+      if (kind === "on" || kind === "off" || kind === "astray") { row.all++; if (kind !== "on") row.stopped++; }
       answers.set(given, row);
     }
     const order = s.questions.find((q) => q.question === question)?.answers ?? [];
     return [...answers].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
   };
-  return h("section", { className: "stack" }, h("h2", {}, "Who stopped"),
+  return h("section", { className: "stack" }, h("h2", {}, "Who got off"),
     h("p", {}, "These groups are small and simulated, so look at the reasons rather than the size of the gaps."),
     h("div", { className: "answer-groups" }, asked.map((q) => h("table", { className: "answers" }, h("caption", {}, q), h("tbody", {}, group(q).map(([answer, r]) => h("tr", {}, h("th", { scope: "row" }, answer), h("td", {}, r.all ? `${r.stopped} of ${r.all} stopped` : "No result"))))))));
 }
@@ -594,7 +716,7 @@ function show(title, ...content) {
   panel.scrollTop = 0;
 }
 panel.addEventListener("click", (e) => { if (e.target === panel) panel.close(); });
-const verdict = (step) => h("span", { className: `said ${step.decision === "stop" ? "off" : "on"}` }, step.decision === "stop" ? "Stopped" : "Carried on", ` (${step.confidence} confidence)`);
+const verdict = (step) => h("span", { className: `said ${step.decision === "continue" ? "on" : "off"}` }, { stop: "Gave up", lost: "Got lost", continue: "Carried on" }[step.decision], ` (${step.confidence} confidence)`);
 
 function showPerson(s, label) {
   const p = s.people.find((x) => x.label === label);
@@ -609,7 +731,7 @@ function showPerson(s, label) {
     h("h3", { style: "margin:1.5rem 0 .5rem" }, "Who they are (invented)"), h("ul", { className: "history" }, about.map(([k, v]) => h("li", {}, h("strong", {}, k), h("p", {}, v)))));
 }
 function showScreen(s, n) {
-  const steps = s.walk.steps.filter((x) => x.screen === n).sort((a, b) => (a.decision === b.decision ? a.label.localeCompare(b.label, "en", { numeric: true }) : a.decision === "stop" ? -1 : 1));
+  const steps = s.walk.steps.filter((x) => x.screen === n).sort((a, b) => (a.decision === b.decision ? a.label.localeCompare(b.label, "en", { numeric: true }) : ["stop", "lost", "continue"].indexOf(a.decision) - ["stop", "lost", "continue"].indexOf(b.decision)));
   show(`Screen ${n}`, s.hasImages && h("img", { className: "big", src: `/api/studies/${encodeURIComponent(s.id)}/screens/${n}`, alt: `Screen ${n}` }),
     h("h3", { style: "margin:1.5rem 0 .25rem" }, "Everyone's decision here"), steps.length ? h("ul", { className: "quotes" }, steps.map((x) => quote(s, x))) : h("p", {}, "Nobody has decided yet."));
 }

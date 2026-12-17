@@ -1,8 +1,10 @@
 /** Uses the page in a real browser, the way a researcher would. Skipped when Chrome is not installed. */
+import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { fakeTransport } from "../src/fake.js";
+import { Analytics } from "../src/analytics.js";
+import { fakeTransport, message } from "../src/fake.js";
 import type { Transport } from "../src/llm.js";
 import { startServer } from "../src/server.js";
 import { tempDir } from "./helpers.js";
@@ -19,8 +21,8 @@ function slow(ms: number | ((id: string) => number)): Transport {
   t.canned = true;
   return t;
 }
-async function open(path = "", { transport = slow(5), runsDir = tempDir(), width = 1280 } = {}) {
-  const server = await startServer({ port: 0, runsDir, connect: () => transport });
+async function open(path = "", { transport = slow(5), runsDir = tempDir(), width = 1280, analytics = new Analytics({}) } = {}) {
+  const server = await startServer({ port: 0, runsDir, connect: () => transport, analytics });
   const close = () => { server.close(); server.closeAllConnections(); };
   cleanUp.push(close);
   const port = (server.address() as AddressInfo).port, base = `http://localhost:${port}/`;
@@ -83,6 +85,45 @@ describe.skipIf(!browser)("the page", { timeout: 30_000 }, () => {
     await fill(page);
     await start(page);
     await page.getByRole("heading", { name: /^\d+ of \d+ got off at screen \d$/ }).waitFor({ timeout: 15_000 });
+  });
+  it("shows who got lost and what they tapped", async () => {
+    // Everyone on screen 2 presses the wrong thing, twice.
+    const t: Transport = async (p, id) => (id.startsWith("path/S2") ? message({ results: Array.from({ length: 20 }, (_, i) => ({ label: `P${String(i + 1).padStart(2, "0")}`, leadsThere: false })) }) : fakeTransport(p, id));
+    t.canned = true;
+    const { page, errors } = await open("#/new", { transport: t });
+    await fill(page);
+    await start(page);
+    await page.getByRole("heading", { name: /got off at screen 2$/ }).waitFor({ timeout: 15_000 });
+    await page.locator(".line .person.astray").first().click();
+    await page.getByText("Got lost (medium confidence)").waitFor();
+    await page.getByText("Then tapped, also the wrong way:").waitFor();
+    expect(errors).toEqual([]);
+  });
+  it("compares with a funnel pasted from an analytics tool", async () => {
+    const { page, errors } = await open("#/new");
+    await fill(page);
+    await start(page);
+    await page.getByText("Compare with real people").click({ timeout: 15_000 });
+    const table = page.getByLabel("Funnel table");
+    await table.fill("not a funnel");
+    await page.getByText(/No funnel found/).waitFor();
+    await table.fill("Step\tUsers\tRate\nOpen\t1,000\t100%\nCode\t900\t90%\nID\t850\t85%\nBank\t300\t30%\nPay\t280\t28%\nDone\t270\t27%");
+    await page.getByText(/Found 6 steps, using the numbers under “Users”/).waitFor();
+    expect(await page.getByLabel("Real people who reached screen 1").inputValue()).toBe("1000");
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
+    await page.getByText(/Real people left most at screen 3/).waitFor();
+    expect(errors).toEqual([]);
+  });
+  it("lets you match the steps yourself when a funnel file has extra ones", async () => {
+    const { page } = await open("#/new");
+    await fill(page);
+    await start(page);
+    await page.getByText("Compare with real people").click({ timeout: 15_000 });
+    await page.getByLabel("Funnel file").setInputFiles({ name: "f.csv", mimeType: "text/csv", buffer: Buffer.from("Step,Users\nAd,2000\nOpen,1000\nCode,900\nID,850\nBank,300\nPay,280\nDone,270") });
+    await page.getByText(/Found 7 steps/).waitFor();
+    expect(await page.getByLabel("Real people who reached screen 1").inputValue()).toBe("");
+    await page.getByLabel("Reached screen 1", { exact: true }).selectOption({ label: "Open (1,000)" });
+    expect(await page.getByLabel("Real people who reached screen 1").inputValue()).toBe("1000");
   });
   it("starts an empty form after a study has started", async () => {
     const { page } = await open("#/new");
@@ -199,5 +240,70 @@ describe.skipIf(!browser)("the page", { timeout: 30_000 }, () => {
     await start(page);
     await page.getByRole("heading", { name: "What to fix" }).waitFor({ timeout: 15_000 });
     expect(await over()).toBeLessThanOrEqual(0);
+  });
+  it("takes screens from the Figma plugin into a new study, in reading order", async () => {
+    const { page, base, port, errors } = await open("#/connect");
+    const code = await page.locator(".copy code").nth(1).textContent();
+    const png = readFileSync(SHOTS[0]).toString("base64"), read = (f: string) => readFileSync(`integrations/figma/${f}`, "utf8");
+    // Stands in for Figma: the plugin's page runs in a frame with no address, as it does there.
+    const frame = (n: number, x: number, y: number) => `{ type: "FRAME", id: "${n}", name: "Frame ${n}", visible: true, x: ${x}, y: ${y}, width: 390, height: 800, absoluteBoundingBox: { x: ${x}, y: ${y}, width: 390, height: 800 }, exportAsync: async (o) => { exported.push([${n}, o.constraint]); return Uint8Array.from(atob(png), (c) => c.charCodeAt(0)); } }`;
+    const context = await browser!.newContext(), figmaPage = await context.newPage();
+    figmaPage.setDefaultTimeout(4000);
+    cleanUp.push(() => context.close());
+    await figmaPage.route("https://figma.test/", (r) => r.fulfill({ contentType: "text/html", body: "<iframe sandbox='allow-scripts' allow='local-network-access; loopback-network' width=340 height=460></iframe>" }));
+    await figmaPage.goto("https://figma.test/");
+    await figmaPage.evaluate(`(() => {
+      const png = "${png}", box = document.querySelector("iframe"), exported = window.exported = [], kept = window.kept = {}, on = {};
+      window.opened = [];
+      const __html__ = ${JSON.stringify(read("ui.html").replace("http://localhost:4317", base.replace(/\/$/, ""))).replace(/<\//g, "<\\/")};
+      const frames = [${[frame(4, 500, 1010), frame(2, 500, 20), frame(1, 0, 0), frame(3, 0, 1000)].join(",")}];
+      const section = { type: "SECTION", name: "Pay a friend", children: frames }; frames.forEach((f) => { f.parent = section; });
+      const figma = { currentPage: { name: "Page 1", selection: [section] }, on: (e, f) => { on[e] = f; }, openExternal: (u) => window.opened.push(u),
+        clientStorage: { getAsync: async (k) => { await new Promise((r) => { box.onload = r; }); return kept[k]; }, setAsync: async (k, v) => { kept[k] = v; } },
+        showUI: (html) => { box.srcdoc = html; }, ui: { postMessage: (m) => box.contentWindow.postMessage({ pluginMessage: m }, "*") } };
+      addEventListener("message", (e) => figma.ui.onmessage(e.data.pluginMessage));
+      ${read("code.js")}
+    })()`);
+    const ui = figmaPage.frameLocator("iframe");
+    await ui.getByText("They are sent in this order").waitFor();
+    expect(await ui.locator("li").allTextContents()).toEqual(["Frame 1", "Frame 2", "Frame 3", "Frame 4"]);
+    expect(await ui.locator("li").evaluateAll((all) => all.map((li) => getComputedStyle(li, "::before").content))).toEqual(['"1"', '"2"', '"3"', '"4"']);
+    await ui.getByLabel("Your Charcha code").fill("wrong-code-000000");
+    // Chrome stops web pages from reaching this computer until the person allows it. The plugin must say what to do.
+    await ui.getByRole("button", { name: "Send to Charcha" }).click();
+    await ui.getByText(/Could not reach Charcha/).waitFor();
+    await context.grantPermissions(["local-network-access"]);
+    await ui.getByRole("button", { name: "Send to Charcha" }).click();
+    await ui.getByText(/The code is not right/).waitFor();
+    await ui.getByLabel("Your Charcha code").fill(code!);
+    await ui.getByRole("button", { name: "Send to Charcha" }).click();
+    await ui.getByText("Sent. Carry on in your browser.").waitFor();
+    expect(await figmaPage.evaluate("[exported.slice(-4).map((x) => x[0]), kept.code]")).toEqual([[1, 2, 3, 4], code]);
+    const [link] = (await figmaPage.evaluate("opened")) as string[];
+    expect(link).toMatch(new RegExp(`^http://localhost:${port}/#/new/[0-9a-f]{16}$`));
+    await page.goto(link);
+    await page.getByText("4 screens came in from Figma.").waitFor();
+    expect(await page.getByLabel("Study name").inputValue()).toBe("Pay a friend");
+    expect(page.url()).toBe(`${base}#/new`);
+    expect(errors).toEqual([]);
+  });
+  it("says so when screens from Figma are no longer there", async () => {
+    const { page } = await open("#/new/0000000000000000");
+    await page.getByText(/no longer here\. Send them from Figma again/).waitFor();
+  });
+  it("reads a funnel straight from Mixpanel and compares it", async () => {
+    const steps = [900, 700, 650, 300, 280, 250].map((count, i) => ({ count, goal: `Step ${i + 1}` }));
+    const fetcher = (async (url: URL) => new Response(JSON.stringify(String(url).includes("/list") ? [{ funnel_id: 7, name: "Sign-up" }] : { data: { "2026-11-01": { steps } } }))) as unknown as typeof fetch;
+    const { page } = await open("#/new", { analytics: new Analytics({ MIXPANEL_SERVICE_USER: "u", MIXPANEL_SERVICE_SECRET: "s", MIXPANEL_PROJECT_ID: "1" }, fetcher) });
+    await fill(page); await start(page);
+    await page.getByRole("heading", { name: "Compare with real people" }).click({ timeout: 15_000 });
+    await page.getByLabel("Where is the funnel?").selectOption("posthog");
+    await page.getByText("PostHog is not connected yet.").waitFor();
+    await page.getByLabel("Where is the funnel?").selectOption("mixpanel");
+    await page.getByRole("button", { name: "Get the numbers" }).click();
+    await page.getByText(/Found 6 steps/).waitFor();
+    expect(await page.getByLabel("Real people who reached screen 4").inputValue()).toBe("300");
+    await page.getByRole("button", { name: /^Compare/ }).click();
+    await page.getByText(/Real people left most at screen 3/).waitFor();
   });
 });

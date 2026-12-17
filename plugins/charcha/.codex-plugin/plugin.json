@@ -1,0 +1,24 @@
+{
+  "name": "charcha",
+  "version": "0.1.0",
+  "description": "See where people give up or get lost in an app flow, using simulated people, before you launch.",
+  "author": {
+    "name": "Charcha contributors"
+  },
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./codex.mcp.json",
+  "interface": {
+    "displayName": "Charcha",
+    "shortDescription": "Test an app flow on simulated people",
+    "longDescription": "See where people give up or get lost in an app flow, using simulated people, before you launch.",
+    "developerName": "Charcha contributors",
+    "category": "Productivity",
+    "defaultPrompt": [
+      "Test these screens with Charcha"
+    ],
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/icon.png",
+    "brandColor": "#F1CB31"
+  }
+}

@@ -8,3 +8,5 @@ site-dist/
 video/.venv/
 video/.models/
 video/.frames/
+__pycache__/
+video/voice/samples.log

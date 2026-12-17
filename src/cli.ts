@@ -73,6 +73,7 @@ async function main() {
 
   if (values.help || !command) return console.log(HELP);
   if (command === "ui") {
+    try { process.loadEnvFile(); } catch { /* A .env file with keys is optional. */ }
     const port = number("port", values.port) ?? 4317;
     await startServer({ port, runsDir: "runs" });
     return console.log(`Charcha is ready at http://localhost:${port}\nPress Ctrl+C to close it.`);
@@ -100,7 +101,7 @@ async function main() {
   }
   if (command === "compare") {
     need(2);
-    const Saved = z.object({ partial: z.string().optional(), screens: z.array(z.object({ screen: z.number(), answered: z.number(), continued: z.number(), stopped: z.number(), noAnswer: z.number() })) });
+    const Saved = z.object({ partial: z.string().optional(), screens: z.array(z.object({ screen: z.number(), answered: z.number(), continued: z.number(), stopped: z.number(), noAnswer: z.number(), lost: z.number().default(0), recovered: z.number().default(0) })) });
     const report = readJson(join(args[0], "report.json"), Saved);
     if (report.partial) throw new Error(`This run is incomplete. ${report.partial}`);
     const text = renderComparison(report.screens, readJson(args[1], RealData));

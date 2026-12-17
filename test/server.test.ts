@@ -2,6 +2,7 @@ import { request } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import sharp from "sharp";
 import { afterEach, expect, it } from "vitest";
 import { readResult } from "../src/claude-code.js";
 import { fakeTransport } from "../src/fake.js";
@@ -102,4 +103,40 @@ it("reads Claude Code's reply, and tells a missing answer from a broken login", 
   expect(readResult(line({ subtype: "error_max_structured_output_retries", is_error: true })).content[0]).toMatchObject({ text: "" });
   expect(() => readResult(line({ is_error: true, result: "Please run /login" }))).toThrow(/login/);
   expect(() => readResult("")).toThrow();
+});
+
+const shot = () => readFileSync("examples/demo-wallet/1.png").toString("base64");
+it("takes screens from the Figma plugin only with the code", async () => {
+  const { base, call, runsDir } = await serve(), body = { title: "Pay a friend", screens: [shot()] };
+  const { code } = (await call("/api/connect")).body, from = { origin: "null" };
+  expect(code).toHaveLength(16);
+  expect((await call("/api/drafts", body, from)).status).toBe(403);
+  expect((await call("/api/drafts", body, { ...from, "x-charcha-code": "x".repeat(16) })).status).toBe(403);
+  const sent = await call("/api/drafts", body, { ...from, "x-charcha-code": code });
+  expect(sent.status).toBe(200);
+  expect((await call(`/api/drafts/${sent.body.id}`)).body).toEqual(body);
+  const ask = await fetch(`${base}/api/drafts`, { method: "OPTIONS", headers: from });
+  expect([ask.status, ask.headers.get("access-control-allow-origin")]).toEqual([204, "*"]);
+  expect((await (await serve(fakeTransport, runsDir)).call("/api/connect")).body.code).toBe(code);
+});
+it("gives the Figma plugin's empty origin nothing else, even with the code", async () => {
+  const { call } = await serve(), { code } = (await call("/api/connect")).body, headers = { origin: "null", "x-charcha-code": code };
+  for (const path of ["/api/connect", "/api/studies", "/api/drafts/abc", "/api/drafts?x"]) expect((await call(path, undefined, headers)).status).toBe(403);
+  expect((await call("/api/studies", study(), headers)).status).toBe(403);
+  expect((await call("/api/drafts", { screens: [shot()] }, { origin: "https://evil.example", "x-charcha-code": code })).status).toBe(403);
+});
+it("refuses a draft that is not made of images", async () => {
+  const { call } = await serve();
+  expect((await call("/api/drafts", { screens: ["bm90IGFuIGltYWdl"] })).status).toBe(400);
+});
+it("estimates from the images themselves", async () => {
+  const { call } = await serve(), ask = { panel: 10, model: "claude-opus-5-5", connection: "claude-api" };
+  const { width, height } = await sharp("examples/demo-wallet/1.png").metadata();
+  expect((await call("/api/estimate", { ...ask, images: [{ data: shot() }] })).body).toEqual((await call("/api/estimate", { ...ask, images: [[width, height]] })).body);
+});
+it("says which analytics keys are missing, and never their values", async () => {
+  const { call } = await serve();
+  expect((await call("/api/connect")).body.tools.map((t: { id: string }) => t.id)).toEqual(["mixpanel", "amplitude", "posthog", "google-analytics"]);
+  const r = await call("/api/analytics/mixpanel", { from: "2026-11-01", to: "2026-11-30", funnel: "1" });
+  expect([r.status, r.body.error]).toEqual([400, expect.stringMatching(/not connected/)]);
 });

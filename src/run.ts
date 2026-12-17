@@ -90,9 +90,10 @@ export function estimateCost({ panel, model, imageTokens, connection = "claude-a
     if (connection === "codex") return count * cost(model, { input: input + shared + CODEX_TYPICAL_EXTRA, output });
     return cost(model, { input: 0, output: 0, cacheWrite: shared }) + count * cost(model, { input, cacheRead: shared, output });
   };
+  // Beside each person's answer: a check of where they tapped, and a second try for about a third of them.
   const comments = panel * imageTokens.length * 130;
   let total = calls(Math.ceil(panel / 10), 1200, 0, 3500);
-  for (let n = 1; n <= imageTokens.length; n++) total += calls(panel, 600, screens(n), 350);
+  for (let n = 1; n <= imageTokens.length; n++) total += calls(Math.ceil(panel * 1.33), 600, screens(n), 350) + 2 * calls(1, 400 + panel * 30, (imageTokens[n - 1] ?? 0) + (imageTokens[n] ?? 0), panel * 25);
   total += 3 * (2 * calls(panel, 600, all + 1000, 200) + calls(12, 1200, all, 250));
   return total + calls(1, comments, 0, 1500) + calls(1, comments + 3000, 0, 4000);
 }

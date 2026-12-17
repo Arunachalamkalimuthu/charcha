@@ -41,13 +41,16 @@ export function flowBlocks(flow: Flow, upTo: number): Block[] {
   return blocks;
 }
 
+const DID = { continue: "continued", stop: "stopped", lost: "could not find the way on" };
 export function memory(steps: Step[]): string {
   if (!steps.length) return "";
-  return `What you did and thought so far:\n${steps.map((s) => `- Screen ${s.screen}: ${s.decision === "stop" ? "stopped" : "continued"}. ${s.reason}`).join("\n")}`;
+  return `What you did and thought so far:\n${steps.map((s) => `- Screen ${s.screen}: ${DID[s.decision]}.${s.triedFirst ? ` First tried "${s.triedFirst}", which was the wrong way.` : ""}${s.tap && s.decision !== "stop" ? ` Pressed "${s.tap}".` : ""} ${s.reason}`).join("\n")}`;
 }
 
 export const commentText = (s: Step) => [
   `[${s.commentId}] screen ${s.screen}, ${s.decision}. Understood as: ${s.understanding} Reason: ${s.reason}`,
+  s.triedFirst ? `First pressed, wrongly: ${s.triedFirst}` : "",
+  s.tap && s.decision !== "stop" ? `${s.decision === "lost" ? "Then pressed, also wrongly" : "Pressed"}: ${s.tap}` : "",
   s.confusing.length ? `Confusing: ${s.confusing.join("; ")}` : "",
   s.worries.length ? `Worries: ${s.worries.join("; ")}` : "",
 ].filter(Boolean).join(" ");

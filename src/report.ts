@@ -15,7 +15,9 @@ const Summary = z.object({
   askRealPeople: z.array(z.string()),
 });
 export type Summary = z.infer<typeof Summary>;
-export interface ScreenCount { screen: number; answered: number; continued: number; stopped: number; noAnswer: number }
+export interface ScreenCount { screen: number; answered: number; continued: number; /** Everyone who got no further, lost people included. */ stopped: number; noAnswer: number;
+  /** Tapped the wrong thing twice. */ lost: number; /** Tapped the wrong thing, then found the way. */ recovered: number;
+}
 export interface Report {
   label: string; title: string; goal: string; industry: string; country?: string; model: string; seed: number; people: Person[];
   /** Set when the run stopped early. */
@@ -26,8 +28,8 @@ export interface Report {
 export function countScreens(screens: number, walk: Walk): ScreenCount[] {
   return Array.from({ length: screens }, (_, i) => {
     const here = walk.steps.filter((s) => s.screen === i + 1);
-    const stopped = here.filter((s) => s.decision === "stop").length;
-    return { screen: i + 1, answered: here.length, continued: here.length - stopped, stopped, noAnswer: walk.noAnswer.filter((x) => x.screen === i + 1).length };
+    const stopped = here.filter((s) => s.decision !== "continue").length;
+    return { screen: i + 1, answered: here.length, continued: here.length - stopped, stopped, noAnswer: walk.noAnswer.filter((x) => x.screen === i + 1).length, lost: here.filter((s) => s.decision === "lost").length, recovered: here.filter((s) => s.decision === "continue" && s.triedFirst).length };
   });
 }
 
@@ -51,11 +53,13 @@ ${sortSteps(walk.steps).map(commentText).join("\n")}
 
 ${debates.map((d) => `Debate on screen ${d.screen}: ${d.question}\n${d.transcript.map((t) => `${t.label}: ${t.says}`).join("\n")}`).join("\n\n")}
 
+In the comments, "lost" means the person wanted to go on but pressed the wrong thing twice. A wrong press is a problem with the screen, not the person.
+
 Write for the team that owns this flow, in plain words:
 - findings: the problems most worth fixing, each with one concrete fix and the IDs of every comment that supports it. Use only IDs listed above. Do not pad the list.
-- stopReasons: for each screen where someone stopped, the main reason in under ten words.
+- stopReasons: for each screen where someone stopped or got lost, the main reason in under ten words.
 - askRealPeople: up to five open questions to ask real users, because these people are simulated.
-Do not state counts or percentages.`,
+Do not state counts or percentages, and do not say "everyone", "nobody" or "most". The page counts people itself.`,
     schema: Summary,
     maxTokens: 16_000,
   });
@@ -72,9 +76,10 @@ export function renderReport(r: Report): string {
     `${r.people.length} people. Goal: ${cell(r.goal)}. Industry: ${cell(r.industry)}. Model: ${r.model}. Seed: ${r.seed}. Cost at API prices: $${r.costUsd.toFixed(2)} (${r.tokens.toLocaleString("en")} tokens).`, "",
   ];
   if (r.partial) out.push(`> **This run is incomplete.** ${r.partial}`, "");
-  out.push("## Screen by screen", "", "| Screen | Saw it | Continued | Stopped | No answer | Main reason for stopping |", "|---|---|---|---|---|---|",
-    ...r.screens.map((s) => `| ${s.screen} | ${s.answered} | ${s.continued} | ${s.stopped} | ${s.noAnswer} | ${s.stopped ? cell(reason(s.screen)) : ""} |`), "");
+  out.push("## Screen by screen", "", "| Screen | Saw it | Continued | Continued after a wrong tap | Gave up | Got lost | No answer | Main reason for leaving |", "|---|---|---|---|---|---|---|---|",
+    ...r.screens.map((s) => `| ${s.screen} | ${s.answered} | ${s.continued} | ${s.recovered} | ${s.stopped - s.lost} | ${s.lost} | ${s.noAnswer} | ${s.stopped ? cell(reason(s.screen)) : ""} |`), "");
 
+  if (r.walk.unchecked?.length) out.push(`Taps could not be checked on screen ${r.walk.unchecked.join(", ")}, so people may have got lost there without being counted.`, "");
   out.push("## What to fix", "");
   if (!r.summary) out.push("No summary was produced. The comments below are complete.", "");
   else if (!r.summary.findings.length) out.push("No findings were backed by comments.", "");

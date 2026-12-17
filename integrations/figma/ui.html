@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 400 14px/1.5 Inter, system-ui, sans-serif; color: #1a1400; background: #fff; display: flex; flex-direction: column; height: 100vh; }
+  header { background: #f1cb31; padding: 16px; } h1 { margin: 0; font-size: 20px; line-height: 1.2; } header p { margin: 4px 0 0; }
+  main { padding: 12px 16px; flex: 1; overflow: auto; } footer { padding: 12px 16px; border-top: 1px solid #c5d0e2; }
+  ol { list-style: none; margin: 0; padding: 0; } li { display: flex; gap: 10px; padding: 0 0 10px; position: relative; overflow-wrap: anywhere; }
+  li::before { content: attr(data-n); flex: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid #1f5fbf; background: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; z-index: 1; }
+  li:not(:last-child)::after { content: ""; position: absolute; left: 10.5px; top: 20px; bottom: 0; width: 3px; background: #1f5fbf; }
+  label { display: block; font-weight: 600; } input { width: 100%; font: inherit; padding: 8px 10px; margin-top: 4px; border: 1.5px solid #52607a; border-radius: 6px; }
+  small { display: block; font-size: 12px; color: #52607a; margin: 4px 0 12px; }
+  button { width: 100%; font: 600 14px Inter, system-ui, sans-serif; padding: 10px; border: 0; border-radius: 6px; background: #1a1400; color: #f1cb31; cursor: pointer; } button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid #1f5fbf; outline-offset: 2px; }
+  #note { margin: 0 0 8px; } #note:empty { display: none; } #note.bad { color: #a63300; font-weight: 600; }
+</style>
+<header><h1>Test this flow</h1><p>See where simulated people get off.</p></header>
+<main><ol id="list"></ol><p id="hint"></p></main>
+<footer>
+  <div id="pair"><label>Your Charcha code <input id="code" autocomplete="off" spellcheck="false"></label><small>In Charcha, open Connect and copy the code. You only do this once.</small></div>
+  <p id="note" role="status"></p>
+  <button id="send" disabled>Send to Charcha</button>
+</footer>
+<script>
+  const CHARCHA = "http://localhost:4317";
+  const $ = (id) => document.getElementById(id), tell = (message) => parent.postMessage({ pluginMessage: message }, "*");
+  let count = 0, busy = false;
+  const say = (text, bad = false) => { $("note").textContent = text; $("note").className = bad ? "bad" : ""; };
+  function draw() {
+    $("hint").textContent = count === 0 ? "Select 4 to 8 screens, or the section they are in." : count < 4 ? `Select ${4 - count} more. A flow needs at least 4 screens.` : count > 8 ? `Select ${count - 8} fewer. A flow can have up to 8 screens.` : "They are sent in this order. You can change it in Charcha.";
+    $("send").disabled = busy || count < 4 || count > 8 || !$("code").value.trim();
+  }
+  const base64 = (bytes) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(",")[1]); r.onerror = reject; r.readAsDataURL(new Blob([bytes])); });
+  const stop = (text) => { busy = false; say(text, true); draw(); };
+
+  async function send(title, screens) {
+    say("Sending to Charcha");
+    let res;
+    try {
+      res = await fetch(`${CHARCHA}/api/drafts`, { method: "POST", headers: { "content-type": "application/json", "x-charcha-code": $("code").value.trim() }, body: JSON.stringify({ title: title.slice(0, 200), screens: await Promise.all(screens.map(base64)) }) });
+    } catch { return stop("Could not reach Charcha. Start it with npm run ui. If it is already running, allow Figma to reach apps on this device, or export the screens as PNG and drop them into a new study."); }
+    const reply = await res.json().catch(() => ({}));
+    if (res.status === 403) $("pair").hidden = false;
+    if (!res.ok) return stop(reply.error || "Charcha could not take the screens.");
+    tell({ type: "code", code: $("code").value.trim() });
+    $("pair").hidden = true;
+    busy = false; say("Sent. Carry on in your browser."); draw();
+    tell({ type: "open", url: `${CHARCHA}/#/new/${reply.id}` });
+  }
+
+  $("code").oninput = draw;
+  $("send").onclick = () => { busy = true; draw(); say("Exporting the screens"); tell({ type: "export" }); };
+  onmessage = ({ data: { pluginMessage: m } = {} }) => {
+    if (!m) return;
+    if (m.type === "code") { $("code").value = m.code; $("pair").hidden = Boolean(m.code); draw(); }
+    if (m.type === "selection") { count = m.names.length; $("list").replaceChildren(...m.names.map((name, i) => { const li = document.createElement("li"); li.textContent = name; li.dataset.n = i + 1; return li; })); if (!busy) say(""); draw(); }
+    if (m.type === "progress") say(`Exported ${m.done} of ${m.of}`);
+    if (m.type === "screens") send(m.title, m.screens);
+    if (m.type === "failed") stop(m.message);
+  };
+</script>

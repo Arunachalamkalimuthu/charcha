@@ -1,0 +1,14 @@
+{
+  "name": "charcha",
+  "owner": {
+    "name": "Charcha contributors"
+  },
+  "description": "Test app flows on simulated people",
+  "plugins": [
+    {
+      "name": "charcha",
+      "source": "./plugins/charcha",
+      "description": "See where people give up or get lost in an app flow, using simulated people, before you launch."
+    }
+  ]
+}

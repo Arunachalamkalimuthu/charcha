@@ -1,0 +1,20 @@
+{
+  "name": "charcha",
+  "interface": {
+    "displayName": "Charcha"
+  },
+  "plugins": [
+    {
+      "name": "charcha",
+      "source": {
+        "source": "local",
+        "path": "./plugins/charcha"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

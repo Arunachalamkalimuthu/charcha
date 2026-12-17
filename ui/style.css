@@ -136,6 +136,7 @@ details.filter { border-top: 1px solid var(--edge); padding: 0.65rem 0; } detail
 .person, .person:hover:not(:disabled) { width: 2.125rem; height: 2.125rem; padding: 0; border-radius: 50%; border: 2px solid var(--on); background: var(--on); color: var(--on-ink); font-size: 0.9375rem; line-height: 1; display: grid; place-items: center; }
 button.person:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink); }
 .person.off, .person.off:hover:not(:disabled) { background: var(--off); border-color: var(--off); border-radius: 6px; }
+.person.astray, .person.astray:hover:not(:disabled) { background: var(--ground); color: var(--ink); border: 3px solid var(--off); border-radius: 6px; }
 .person.lost, .person.lost:hover:not(:disabled) { background: transparent; color: var(--ink); border: 2px dashed var(--soft); }
 .person.plain, .person.plain:hover:not(:disabled) { background: var(--ground); color: var(--ink); border-color: var(--soft); }
 .person.waiting, .person.waiting:hover:not(:disabled) { background: transparent; color: var(--ink); }
@@ -159,6 +160,8 @@ section:has(> .answer-groups) { width: 100%; }
 .compare { border-collapse: collapse; width: 100%; max-width: 54rem; }
 .compare th, .compare td { text-align: left; padding: 0.6rem 1rem 0.6rem 0; border-top: 1px solid var(--edge); vertical-align: middle; font-variant-numeric: tabular-nums; }
 .compare thead th { border: 0; font-weight: 600; } .compare td.num { width: 7rem; } .compare input { max-width: 8rem; }
+.funnel { width: 100%; max-width: 54rem; padding: 1.25rem; border-radius: 12px; background: var(--field); } .funnel > label { width: 100%; } .funnel textarea { width: 100%; font-size: 1rem; tab-size: 12; }
+.funnel [role=status]:empty, .step-picks:empty { display: none; } .step-picks { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem 1rem; } .step-picks select { width: 100%; }
 .bars { display: grid; gap: 2px; min-width: 12rem; } .bar { height: 10px; border-radius: 0 4px 4px 0; background: var(--on); min-width: 1px; } .bar.real { background: var(--real); }
 .swatch { width: 1rem; height: 10px; border-radius: 0 4px 4px 0; background: var(--on); } .swatch.real { background: var(--real); }
 
@@ -188,3 +191,11 @@ dialog .big { max-width: 100%; max-height: 55vh; border: 1px solid var(--edge); 
   .stop > .end-note { grid-area: 1 / 2; height: auto; align-items: center; min-height: 2.5rem; } .stop:last-child > :nth-child(3) { grid-area: 2 / 2; padding: 0; } .stop:last-child > .people { grid-area: 3 / 2; }
   .compare th, .compare td { padding-right: 0.5rem; } .compare input { width: 5rem; padding-inline: 0.4rem; }
 }
+
+/* Connect */
+.connect { gap: 0; } .connect > section { width: 100%; padding-block: 2rem; } .connect > section:first-child { padding-top: 0; } .connect > section + section { border-top: 1px solid var(--edge); }
+.connect ol { padding-left: 1.4rem; margin: 0; width: 100%; } .connect li { max-width: 100%; } .connect ol > li { width: 100%; }
+.copy { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; margin-top: 0.4rem; width: 100%; } .copy code { background: var(--field); padding: 0.6rem 0.8rem; border-radius: 6px; } .copy button { padding: 0.5rem 0.9rem; }
+code { font-size: 0.9375rem; overflow-wrap: anywhere; user-select: all; min-width: 0; }
+.tools { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.75rem 2.5rem; } .tools > li { display: grid; gap: 0.5rem; align-content: start; } .tools ul { margin: 0; padding-left: 1.2rem; }
+.dates { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; } .funnel .stack { width: 100%; } .funnel .stack > label { width: 100%; }

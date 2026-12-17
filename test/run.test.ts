@@ -49,7 +49,7 @@ it("drops findings that cite unknown comments or none", () => {
   const walk = { steps: [step], noAnswer: [{ label: "P02", screen: 1 }] };
   const kept = checkedFindings({ findings: [finding([]), finding(["P01-S1", "P99-S1"]), finding(["P01-S1", "P01-S1"])], stopReasons: [], askRealPeople: [] }, walk);
   expect(kept.findings).toEqual([finding(["P01-S1"])]);
-  expect(countScreens(1, walk)).toEqual([{ screen: 1, answered: 1, continued: 0, stopped: 1, noAnswer: 1 }]);
+  expect(countScreens(1, walk)).toEqual([{ screen: 1, answered: 1, continued: 0, stopped: 1, noAnswer: 1, lost: 0, recovered: 0 }]);
 });
 it("estimates more for larger panels", () => {
   const base = { model: "claude-opus-5-5" as const, imageTokens: [900, 900, 900, 900] };

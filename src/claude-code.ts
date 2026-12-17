@@ -3,7 +3,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Transport } from "./llm.js";
+import type { Params, Transport } from "./llm.js";
+
+type Content = Anthropic.ContentBlockParam[];
 
 export const hasClaudeCode = () => spawnSync("claude", ["--version"], { stdio: "ignore" }).status === 0;
 
@@ -15,7 +17,7 @@ export const hasClaudeCode = () => spawnSync("claude", ["--version"], { stdio: "
 export function claudeCodeTransport(): Transport {
   const cwd = mkdtempSync(join(tmpdir(), "charcha-empty-"));
   const { ANTHROPIC_API_KEY: _, ...env } = process.env; // Otherwise the key would be used, not the login.
-  return (params, id) => new Promise((resolve, reject) => {
+  const ask = (params: Params, id: string, content: Content) => new Promise<Anthropic.Message>((resolve, reject) => {
     const format = params.output_config?.format as Anthropic.JSONOutputFormat;
     const child = spawn("claude", [
       "-p", "--model", params.model, "--effort", params.output_config?.effort ?? "low",
@@ -32,7 +34,28 @@ export function claudeCodeTransport(): Transport {
       try { resolve(readResult(out)); }
       catch (error) { reject(new Error(`Claude Code could not answer (${id}): ${(error as Error).message || err.trim().slice(0, 300) || "it ended without a reply"}`)); }
     });
-    child.stdin.end(JSON.stringify({ type: "user", message: params.messages[0] }) + "\n");
+    child.stdin.end(JSON.stringify({ type: "user", message: { role: "user", content } }) + "\n");
+  });
+  return async (params, id) => {
+    const content = params.messages[0].content as Content;
+    try { return await ask(params, id, markForClaudeCode(content, true)); }
+    catch (error) {
+      // Claude Code changes how it uses the cache. Going without costs more but still works.
+      if (!/cache_control/.test((error as Error).message)) throw error;
+      return ask(params, id, markForClaudeCode(content, false));
+    }
+  };
+}
+
+/**
+ * Claude Code adds its own cache markers, kept for an hour, and the API takes four in all.
+ * That leaves room for one of ours, on the last shared block, and it must last as long as theirs.
+ */
+function markForClaudeCode(content: Content, cache: boolean): Content {
+  const last = content.findLastIndex((b) => "cache_control" in b && b.cache_control);
+  return content.map((b, i) => {
+    const { cache_control: _, ...plain } = b as Anthropic.TextBlockParam;
+    return (cache && i === last ? { ...plain, cache_control: { type: "ephemeral", ttl: "1h" } } : plain) as Anthropic.ContentBlockParam;
   });
 }
 

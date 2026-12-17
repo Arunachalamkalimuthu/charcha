@@ -1,0 +1,13 @@
+{
+  "name": "Charcha",
+  "id": "charcha-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["http://localhost:4317"],
+    "reasoning": "Sends the selected screens to Charcha running on this computer, and nowhere else."
+  }
+}

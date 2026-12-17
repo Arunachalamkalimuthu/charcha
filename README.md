@@ -72,6 +72,28 @@ You can filter by `minAge`, `maxAge`, `sex`, `states`, `zones`, `education`, `oc
 
 `questions` are the things that matter in your industry. People are spread evenly over the answers, so the groups are not real shares. The report shows who stopped in each group.
 
+## Figma, Claude Code and Codex
+
+All three use the Charcha app running on your computer, so start it first with `npm run ui`. The **Connect** page in the app shows the same steps with the right paths filled in.
+
+**Figma.** In the desktop app, choose Plugins, Development, Import plugin from manifest, and pick `integrations/figma/manifest.json`. Select 4 to 8 screens, run the plugin and paste the code from the Connect page. The screens open in a new study.
+
+**Claude Code.** From the Charcha folder:
+
+```bash
+claude plugin marketplace add "$PWD"
+claude plugin install charcha@charcha
+```
+
+**Codex.** From the Charcha folder:
+
+```bash
+codex plugin marketplace add "$PWD"
+codex plugin add charcha@charcha
+```
+
+Then ask for what you want: "Test these five screens with Charcha on first-time users". The plugin tells the assistant to show you the cost and wait for your yes before a study starts. Screens are sent to the AI you choose to answer.
+
 ## Countries
 
 There is population data for Belgium, Brazil, El Salvador, France, Germany, India, Japan, Singapore, South Korea, the United Kingdom, the United States and Vietnam.
@@ -88,13 +110,13 @@ With no filters, the panel mirrors adults in the dataset. In India that means mo
 
 1. **Pick people.** Age, place, education and job are sampled from synthetic adults that follow the country's statistics: 10,000 for India and 3,000 for each other country. Your industry questions are then shared out among them.
 2. **Create personalities.** The AI invents each person's habits, attitude to money, trust and past with your industry. It does not see your screens at this point.
-3. **Walk the flow.** Each person is a separate AI agent that sees one screen at a time and never a later one.
+3. **Walk the flow.** Each person is a separate AI agent that sees one screen at a time and never a later one. They say what they would press. A separate check, which does see the next screen, decides if that press leads there. After one wrong press they try again; after two they count as lost.
 4. **Debate.** People who reached a disputed screen take sides, discuss it, then vote again.
 5. **Report.** Counts come from code, not from the model. Findings that cite comments that do not exist are dropped.
 
 ## Compare with real numbers
 
-Type the real numbers into the finished study in the page, or put them in a file such as [`real.json`](examples/demo-wallet/real.json) (the numbers there are invented), then run:
+In a finished study, open **Compare with real people**. Charcha can read a funnel from Mixpanel, Amplitude, PostHog or Google Analytics once its keys are in a file named `.env` (the **Connect** page in the app lists them). You can also paste the funnel table from any tool, or add the CSV file you downloaded. A table works if the table has one row per step with the number of people who reached it. You can also type the numbers, or put them in a file such as [`real.json`](examples/demo-wallet/real.json) (the numbers there are invented), then run:
 
 ```bash
 npm run charcha -- compare runs/<folder> real.json
